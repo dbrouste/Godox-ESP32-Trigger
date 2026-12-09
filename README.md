@@ -8,6 +8,14 @@
 
 ---
 
+## 📸 测试成品展示
+
+![ESP32-C3 SuperMini 引闪器测试成品安装在 Sony ZV-E10 热靴上的实拍](docs/images/godox-c3-hotshoe-test.jpg)
+
+ESP32-C3 SuperMini 引闪器安装在 Sony ZV-E10 热靴上的实拍，展示开发板、电池和热靴接线的实物布局。
+
+---
+
 ## ✨ ESP32-C3 SuperMini 新增核心特性
 
 1. **📸 相机热靴机械快门极速同步引闪（Sony ZV-E10 等实测通过）**

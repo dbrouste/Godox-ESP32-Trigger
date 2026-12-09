@@ -1,6 +1,8 @@
-# 固件 UI 图片
+# 项目图片
 
-这些图片直接来自 `components/stage_ui/stage_view.c` 的 `stage_view_render()`，使用固件内嵌字形。
+## 固件 UI 图片
+
+下表中的 UI 图片直接来自 `components/stage_ui/stage_view.c` 的 `stage_view_render()`，使用固件内嵌字形。
 `tools/render_ui.c` 构造示例状态，调用实际渲染函数输出 200 × 200 单色帧缓冲。
 `tools/render_ui.py` 仅转换 PBM 到 PNG 并拼接总览，每个页面保持原始像素。
 
@@ -34,4 +36,9 @@ python tools/render_ui.py --check
 ```
 
 支持 `cc`、GCC、Clang 和 TinyCC，通过 `--compiler PATH` 指定编译器。
-图片修改随固件 UI 重新生成，README 总览使用 `overview.png`。
+固件 UI 图片随界面修改重新生成，README 总览使用 `overview.png`。
+
+## 测试成品实拍
+
+`godox-c3-hotshoe-test.jpg` 由用户提供，用于根目录 README 的成品展示。
+照片展示 ESP32-C3 SuperMini 引闪器安装在 Sony ZV-E10 热靴上的实物布局，按原比例缩小并压缩保存。
