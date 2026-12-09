@@ -27,6 +27,17 @@ Windows 主机回归使用 PowerShell、原生 Windows TinyCC、Python 和上述
 然后运行 Python 回归。Win32 队列模型使用 Windows API，因此完整主机套件在 Windows 执行。
 116 项是 v0.6.5 开发环境的记录，可选研究 checkout 未取得时，相应对比测试会显示 skipped。
 
+C3 独立供电回归还包含 USB 控制台等待/断线处理和远程诊断 JSON 的真实 C 主机测试。
+无 USB 数据主机时，控制台必须让出 CPU，避免空闲任务被饿死后触发任务看门狗。
+新增测试也随上述主机脚本执行。网页重连诊断使用 Node.js 验证：
+
+```sh
+node tests/test_web_diagnostics.js
+```
+
+状态 JSON 的 `reset`、`up`、`err`、`cmd_err` 和 `fault` 分别记录复位来源、运行毫秒数、
+任务错误、命令受理错误和射频故障。网页仅在运行时间倒退时确认重启；普通重连不会被当成重启。
+
 自包含波形验证和 UI 图片复现可分别执行。
 
 ```sh

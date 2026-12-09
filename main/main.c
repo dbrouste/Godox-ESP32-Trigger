@@ -364,7 +364,7 @@ static int sniff_cmd(int argc, char **argv) {
 static int json_cmd(int argc, char **argv) {
     (void)argc;
     (void)argv;
-    char st[480], tg[768];
+    char st[512], tg[768];
     remote_ctrl_status_json(st, sizeof(st));
     remote_ctrl_targets_json(tg, sizeof(tg));
     printf("@STATE %s\n@TARGETS %s\n", st, tg);
@@ -401,6 +401,7 @@ void app_main(void) {
     printf("Godox-Trigger %s; %s rev %u cores %u; physical flash %lu bytes (%s)\n",
            esp_app_get_description()->version, chip_name, chip.revision, chip.cores,
            (unsigned long)size, esp_err_to_name(e));
+    printf("Boot diagnostics: reset=%s; status JSON diag=1\n", remote_ctrl_reset_reason());
     puts("Boot RF uninitialized/stopped. BLE + USB Serial + Hotshoe(GPIO4) ready.");
     e = nvs_flash_init();
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {

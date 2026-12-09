@@ -99,7 +99,7 @@ static int gatt_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                    : BLE_ATT_ERR_INSUFFICIENT_RES;
     }
     if (which == 2 && ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-        static char status_json[320];
+        static char status_json[512];
         int len = remote_ctrl_status_json(status_json, sizeof(status_json));
         return os_mbuf_append(ctxt->om, status_json, (uint16_t)len) == 0
                    ? 0

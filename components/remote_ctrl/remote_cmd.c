@@ -1,13 +1,40 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "remote_ctrl.h"
 #include "esp_app_desc.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "rf_transmitter.h"
 #include "stage_app.h"
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+static atomic_int last_command_error;
+
+const char *remote_ctrl_reset_reason(void) {
+    switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power_on";
+    case ESP_RST_EXT: return "external";
+    case ESP_RST_SW: return "software";
+    case ESP_RST_PANIC: return "panic";
+    case ESP_RST_INT_WDT: return "int_wdt";
+    case ESP_RST_TASK_WDT: return "task_wdt";
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_DEEPSLEEP: return "deep_sleep";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_SDIO: return "sdio";
+    case ESP_RST_USB: return "usb";
+    case ESP_RST_JTAG: return "jtag";
+    case ESP_RST_EFUSE: return "efuse";
+    case ESP_RST_PWR_GLITCH: return "power_glitch";
+    case ESP_RST_CPU_LOCKUP: return "cpu_lockup";
+    default: return "unknown";
+    }
+}
 
 static bool parse_uint(const char *text, unsigned long *out) {
     if (!text || text[0] < '0' || text[0] > '9')
@@ -91,12 +118,17 @@ int remote_ctrl_status_json(char *buf, size_t cap) {
         "{\"chip\":\"%s\",\"ver\":\"%s\",\"busy\":%d,\"armed\":%d,\"mode\":%d,"
         "\"cache\":%d,\"prep\":%d,\"pd\":%u,\"pt\":%u,\"scan\":%d,\"sch\":%u,\"ssec\":%u,\"sc\":%lu,"
         "\"sent\":%u,\"shot_us\":%lu,\"ch\":%u,\"grp\":%u,\"id\":%u,\"pwr\":%u,"
-        "\"cnt\":%u,\"intv\":%lu,\"jpwr\":%u,\"nt\":%u}",
+        "\"cnt\":%u,\"intv\":%lu,\"jpwr\":%u,\"nt\":%u,"
+        "\"diag\":1,\"reset\":\"%s\",\"up\":%llu,\"err\":\"%s\","
+        "\"cmd_err\":\"%s\",\"fault\":%d}",
         chip, esp_app_get_description()->version, busy ? 1 : 0, armed ? 1 : 0, (int)s.mode,
         s.cache_ready ? 1 : 0, s.preparing ? 1 : 0, s.prep_done, s.prep_total, s.scanning ? 1 : 0,
         s.scan_ch, s.scan_seconds, (unsigned long)s.scan_captures, s.sent, (unsigned long)shot_us,
         s.config.ch, s.config.group, s.config.id, s.config.power, s.config.count,
-        (unsigned long)s.config.interval_ms, s.joint.power, s.target_count);
+        (unsigned long)s.config.interval_ms, s.joint.power, s.target_count,
+        remote_ctrl_reset_reason(), (unsigned long long)(esp_timer_get_time() / 1000),
+        esp_err_to_name(s.result), esp_err_to_name(atomic_load(&last_command_error)),
+        rf_transmitter_state().fault ? 1 : 0);
     return n > 0 && (size_t)n < cap ? n : (int)(cap - 1);
 }
 
@@ -130,6 +162,7 @@ static void write_reply(char *reply, size_t cap, esp_err_t err) {
 
 esp_err_t remote_ctrl_exec(const char *line, char *reply, size_t reply_cap) {
     if (!line) {
+        atomic_store(&last_command_error, ESP_ERR_INVALID_ARG);
         write_reply(reply, reply_cap, ESP_ERR_INVALID_ARG);
         return ESP_ERR_INVALID_ARG;
     }
@@ -145,6 +178,7 @@ esp_err_t remote_ctrl_exec(const char *line, char *reply, size_t reply_cap) {
         argv[argc++] = tok;
     }
     if (argc == 0) {
+        atomic_store(&last_command_error, ESP_ERR_INVALID_ARG);
         write_reply(reply, reply_cap, ESP_ERR_INVALID_ARG);
         return ESP_ERR_INVALID_ARG;
     }
@@ -241,6 +275,7 @@ esp_err_t remote_ctrl_exec(const char *line, char *reply, size_t reply_cap) {
         err = stage_app_clear_targets();
     }
 
+    atomic_store(&last_command_error, err);
     write_reply(reply, reply_cap, err);
     return err;
 }

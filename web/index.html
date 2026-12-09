@@ -433,6 +433,70 @@ let devState = {
   scan: 0, sch: 1, ssec: 0, sc: 0, sent: 0, shot_us: 0, nt: 0
 };
 let lastNt = -1, wasScanning = 0;
+let diagnosticUptime = null, diagnosticTaskError = null, diagnosticCommandError = null;
+let diagnosticSeen = false, diagnosticFault = null;
+let pendingArmDiagnostic = false, pendingArmRestarted = false;
+
+const RESET_REASONS = {
+  power_on: '上电', brownout: '低电压复位', panic: '异常崩溃', task_wdt: '任务看门狗',
+  int_wdt: '中断看门狗', software: '软件复位', usb: 'USB 复位', external: '外部复位',
+  watchdog: '看门狗', deep_sleep: '深度睡眠唤醒', power_glitch: '电源扰动',
+  cpu_lockup: 'CPU 锁死', efuse: 'eFuse 复位', sdio: 'SDIO 复位', jtag: 'JTAG 复位',
+  unknown: '未知'
+};
+
+function resetDiagnostics() {
+  diagnosticUptime = null;
+  diagnosticTaskError = null;
+  diagnosticCommandError = null;
+  diagnosticSeen = false;
+  diagnosticFault = null;
+  pendingArmDiagnostic = false;
+  pendingArmRestarted = false;
+}
+
+function applyDiagnostics(obj) {
+  if (obj.diag !== 1) {
+    pendingArmDiagnostic = false;
+    pendingArmRestarted = false;
+    return;
+  }
+  const reason = typeof obj.reset === 'string' ? obj.reset : 'unknown';
+  const reasonText = `${RESET_REASONS[reason] || reason} (${reason})`;
+  if (!diagnosticSeen) {
+    log('设备复位来源：' + reasonText);
+    diagnosticSeen = true;
+  }
+  const validUptime = typeof obj.up === 'number' && Number.isFinite(obj.up) && obj.up >= 0;
+  const restarted = validUptime && diagnosticUptime !== null && obj.up < diagnosticUptime;
+  if (restarted) {
+    log(`检测到设备重启：运行时间 ${diagnosticUptime} → ${obj.up} ms；复位原因：${reasonText}`);
+    if (pendingArmDiagnostic) pendingArmRestarted = true;
+  }
+  if (validUptime) diagnosticUptime = obj.up;
+
+  if (typeof obj.err === 'string') {
+    if (obj.err !== 'ESP_OK' && obj.err !== diagnosticTaskError) log('设备任务错误：' + obj.err);
+    diagnosticTaskError = obj.err;
+  }
+  if (typeof obj.cmd_err === 'string') {
+    if (obj.cmd_err !== 'ESP_OK' && obj.cmd_err !== diagnosticCommandError) log('命令未受理：' + obj.cmd_err);
+    diagnosticCommandError = obj.cmd_err;
+  }
+  if (obj.fault === 0 || obj.fault === 1) {
+    if (obj.fault === 1 && diagnosticFault !== 1) log('设备报告 RF 故障状态（fault=1）');
+    diagnosticFault = obj.fault;
+  }
+  if (pendingArmDiagnostic && obj.busy === 0 && (obj.armed === 0 || obj.armed === 1)) {
+    if (obj.armed === 0 && !pendingArmRestarted) {
+      const errors = [obj.cmd_err, obj.err].filter(e => typeof e === 'string' && e !== 'ESP_OK');
+      const detail = [...new Set(errors)].join(' / ');
+      log('热靴待命未保持：设备已返回蓝牙模式' + (detail ? `；${detail}` : '；请查看设备任务状态'));
+    }
+    pendingArmDiagnostic = false;
+    pendingArmRestarted = false;
+  }
+}
 
 function log(msg) {
   const box = document.getElementById('logBox');
@@ -523,6 +587,7 @@ function stopScan() {
 }
 
 function applyStatusJson(obj) {
+  applyDiagnostics(obj);
   const prevScan = devState.scan;
   Object.assign(devState, obj);
   renderState();
@@ -639,10 +704,13 @@ async function toggleBle() {
     if (bleDevice) {
       try { bleDevice.removeEventListener('gattserverdisconnected', onBleDisconnected); } catch (_) {}
     }
-    bleDevice = await navigator.bluetooth.requestDevice({
+    const previousDeviceId = bleDevice?.id;
+    const selectedDevice = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'Godox' }],
       optionalServices: [SVC_UUID]
     });
+    if (selectedDevice.id !== previousDeviceId) resetDiagnostics();
+    bleDevice = selectedDevice;
     bleDevice.addEventListener('gattserverdisconnected', onBleDisconnected);
     await connectBleGatt();
   } catch (e) {
@@ -659,6 +727,7 @@ async function writeBleRaw(c) {
 }
 
 async function connectBleGatt() {
+  const requestedArm = armedViaBle;
   setConnBadge('warn', '蓝牙连接中...');
   const server = await withTimeout(bleDevice.gatt.connect(), 3500);
   await new Promise(r => setTimeout(r, 80));
@@ -669,6 +738,10 @@ async function connectBleGatt() {
 
   transport = 'ble';
   const finishedBleScan = scanningViaBle;
+  if (requestedArm) {
+    pendingArmDiagnostic = true;
+    pendingArmRestarted = false;
+  }
   armedViaBle = false;
   scanningViaBle = false;
   bleReconnecting = false;
@@ -725,8 +798,8 @@ async function onBleDisconnected() {
   if (bleReconnecting) return;
   bleReconnecting = true;
   if (armedViaBle) {
-    setConnBadge('ok', '📸 热靴拍摄中 (按BOOT回蓝牙)');
-    log('已切入相机热靴极速引闪模式 (蓝灯常亮)；短按 ESP32 板载 BOOT 键即可随时自动回连蓝牙！');
+    setConnBadge('warn', '📸 正在进入热靴待命');
+    log('热靴待命请求已发送，BLE 正在让出射频；短按 ESP32 板载 BOOT 键可返回蓝牙模式。');
     renderState();
   } else if (scanningViaBle) {
     setConnBadge('warn', '📡 扫描监听中·自动回连...');
