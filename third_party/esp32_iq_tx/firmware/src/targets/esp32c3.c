@@ -160,7 +160,8 @@ esp_err_t iq_backend_load(const uint32_t *samples, size_t count)
     return ESP_OK;
 }
 
-static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us, uint32_t *elapsed_us)
+static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us,
+                            unsigned repeats, uint32_t gap_us, uint32_t *elapsed_us)
 {
     if (period_us) {
         return ESP_ERR_NOT_SUPPORTED;
@@ -205,12 +206,12 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
         return ESP_OK;
     }
     /* Let receiver AGC/slicer recover after the vendor CW calibration tone, then
-     * transmit 3 clean CW-free bursts separated by silent gaps for >99% link reliability. */
+     * transmit the requested number of clean CW-free bursts separated by silent gaps. */
     esp_rom_delay_us(350);
     int64_t total_begin = esp_timer_get_time();
-    for (unsigned rep = 0; rep < 3; rep++) {
-        if (rep > 0) {
-            esp_rom_delay_us(900);
+    for (unsigned rep = 0; rep < repeats; rep++) {
+        if (rep > 0 && gap_us) {
+            esp_rom_delay_us(gap_us);
         }
         REG_WRITE(PLAY, control);
         fence();
@@ -232,12 +233,19 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
 
 esp_err_t iq_backend_start(size_t count, uint32_t period_us)
 {
-    return start_impl(count, period_us, 0, NULL);
+    return start_impl(count, period_us, 0, 3, 900, NULL);
 }
 
 esp_err_t iq_backend_play_bounded(size_t count, uint32_t window_us, uint32_t *elapsed_us)
 {
-    return start_impl(count, 0, window_us, elapsed_us);
+    return start_impl(count, 0, window_us, 3, 900, elapsed_us);
+}
+
+esp_err_t iq_backend_play_bounded_repeated(size_t count, uint32_t window_us,
+                                           unsigned repeats, uint32_t gap_us,
+                                           uint32_t *elapsed_us)
+{
+    return start_impl(count, 0, window_us, repeats, gap_us, elapsed_us);
 }
 
 uint32_t iq_backend_playback_register(void)

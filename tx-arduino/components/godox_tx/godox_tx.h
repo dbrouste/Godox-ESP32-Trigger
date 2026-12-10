@@ -11,6 +11,8 @@ esp_err_t godox_tx_configure(unsigned channel, unsigned id, unsigned group, unsi
 /* mode 0: original sequence; 1: TEST only; 2: PREPARE then TEST.
  * gap_ms is the pause between PREPARE and TEST. */
 esp_err_t godox_tx_set_diagnostics(int32_t correction_hz, unsigned mode, unsigned gap_ms);
+/* Only TEST bursts are affected; PREPARE, UNPREPARE and power retain 3 copies. */
+esp_err_t godox_tx_set_test_repeats(unsigned repeats, unsigned gap_us);
 esp_err_t godox_tx_fire(void);
 esp_err_t godox_tx_sync_power(void);
 esp_err_t godox_tx_release(void);

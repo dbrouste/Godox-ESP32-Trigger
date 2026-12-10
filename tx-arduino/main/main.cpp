@@ -129,13 +129,67 @@ static void fine(unsigned mode, unsigned gap, unsigned passes) {
     }
     finish_diagnostic(ch, id, group, power, e, cancelled, n);
 }
+/* The receiver is manually set to 1/128. No SYNC in this benchmark:
+ * separate TEST reception from property reception and flash recycle effects. */
+static void benchmark(bool single, int correction, unsigned shots) {
+    if (correction < -250 || correction > 250 || shots < 1 || shots > 10) {
+        result(ESP_ERR_INVALID_ARG); return;
+    }
+    const int corrections[] = {-200,-175,-150,-125,-100,-77,-75,-50,-25,0,25,50,75,100,125,150,175,200};
+    const unsigned count = single ? 1 : sizeof(corrections)/sizeof(corrections[0]);
+    const unsigned total = count * 6;
+    unsigned n = 0;
+    bool cancelled = false;
+    esp_err_t e = godox_tx_configure(1, 0, 1, 7);
+    if (e != ESP_OK) { result(e); return; }
+    Serial.printf("BENCH CH01 ID OFF A: %u cases x %u shots; manually set MF12 1/128; no SYNC; BOOT=stop\n",
+                  total, shots);
+    for (unsigned i = 0; i < count && !cancelled && e == ESP_OK; ++i) {
+        int corr = single ? correction : corrections[i];
+        for (unsigned rep = 1; rep <= 3 && !cancelled && e == ESP_OK; ++rep) {
+            for (unsigned mode = 1; mode <= 2 && !cancelled && e == ESP_OK; ++mode) {
+                if (abort_probe()) { cancelled = true; break; }
+                ++n;
+                e = godox_tx_set_diagnostics(corr * 1000, mode, 20);
+                if (e == ESP_OK) e = godox_tx_set_test_repeats(rep, 900);
+                if (e != ESP_OK) break;
+                Serial.printf("\nCASE %03u/%u corr=%+d kHz TEST copies=%u PREPARE=%s\n",
+                              n, total, corr, rep, mode == 2 ? "yes" : "no");
+                for (unsigned j = 1; j <= shots && !cancelled && e == ESP_OK; ++j) {
+                    if (abort_probe()) { cancelled = true; break; }
+                    Serial.printf("CASE %03u SHOT %u/%u : ", n, j, shots);
+                    uint32_t t = micros();
+                    e = godox_tx_fire();
+                    uint32_t elapsed = micros() - t;
+                    Serial.printf("%s TX_us=%lu\n", esp_err_to_name(e), (unsigned long)elapsed);
+                    if (e == ESP_OK && !probe_pause(1200)) cancelled = true;
+                }
+                if (!cancelled && e == ESP_OK && !probe_pause(800)) cancelled = true;
+            }
+        }
+    }
+    esp_err_t restore = godox_tx_set_test_repeats(3, 900);
+    if (restore == ESP_OK) restore = godox_tx_set_diagnostics(-77000, 0, 20);
+    Serial.printf("BENCH %s after %u cases; default RF settings restored: %s\n",
+                  cancelled ? "aborted" : (e == ESP_OK ? "complete" : "failed"),
+                  n, esp_err_to_name(restore));
+}
 static void command(const char *s) {
-    unsigned ch, id, group, power, count, mode, gap, passes;
+    unsigned ch, id, group, power, count, mode, gap, passes, reps, shots;
     int correction;
     char tail;
     if (!strcmp(s, "fire")) result(godox_tx_fire());
     else if (!strcmp(s, "sync")) result(godox_tx_sync_power());
     else if (!strcmp(s, "diag")) diagnose(1, 0, 1, 7);
+    else if (!strcmp(s, "bench")) benchmark(false, 0, 3);
+    else if (sscanf(s, "bench %d %u %c", &correction, &shots, &tail) == 2)
+        benchmark(true, correction, shots);
+    else if (sscanf(s, "bench %d %c", &correction, &tail) == 1)
+        benchmark(true, correction, 3);
+    else if (sscanf(s, "reps %u %u %c", &reps, &gap, &tail) == 2)
+        result(godox_tx_set_test_repeats(reps, gap));
+    else if (sscanf(s, "reps %u %c", &reps, &tail) == 1)
+        result(godox_tx_set_test_repeats(reps, 900));
     else if (!strcmp(s, "fine")) fine(0, 20, 2);
     else if (sscanf(s, "fine %u %u %u %c", &mode, &gap, &passes, &tail) == 3)
         fine(mode, gap, passes);
@@ -151,7 +205,7 @@ static void command(const char *s) {
     else if (sscanf(s, "scan %u %u %c", &id, &power, &tail) == 2) scan(id, power);
     else if (sscanf(s, "config %u %u %u %u %c", &ch, &id, &group, &power, &tail) == 4)
         result(godox_tx_configure(ch, id, group, power));
-    else Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS");
+    else Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS | bench [CORR_KHZ [SHOTS]] | reps N [GAP_US]");
 }
 void setup() {
     Serial.begin(115200);

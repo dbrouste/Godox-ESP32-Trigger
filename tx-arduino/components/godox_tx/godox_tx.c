@@ -10,6 +10,7 @@ static unsigned channel = 8, netid, group = 1, power_stop = 7;
 static bool active;
 static int32_t correction_hz = -77000;
 static unsigned fire_mode, prepare_gap_ms = 20;
+static unsigned test_repeats = 3, test_gap_us = 900;
 /* Reserved by the C3 backend, excluded from both heap and linker allocations.
  * DSP scratch uses the preceding bank area; output is the playback buffer. */
 static uint32_t *const waveform = (uint32_t *)0x3fcb0000u;
@@ -28,6 +29,12 @@ esp_err_t godox_tx_set_diagnostics(int32_t correction, unsigned mode, unsigned g
     correction_hz = correction; fire_mode = mode; prepare_gap_ms = gap_ms;
     return ESP_OK;
 }
+esp_err_t godox_tx_set_test_repeats(unsigned repeats, unsigned gap_us) {
+    if (repeats < 1 || repeats > 3 || gap_us > 5000) return ESP_ERR_INVALID_ARG;
+    if (active) return ESP_ERR_INVALID_STATE;
+    test_repeats = repeats; test_gap_us = gap_us;
+    return ESP_OK;
+}
 static esp_err_t begin(int32_t *offset) {
     uint32_t hz;
     unsigned wifi;
@@ -39,12 +46,14 @@ static esp_err_t begin(int32_t *offset) {
     active = true;
     return iq_tx_set_sample_rate(40000000);
 }
-static esp_err_t transmit(const uint8_t *bits, size_t count, int32_t offset) {
+static esp_err_t transmit(const uint8_t *bits, size_t count, int32_t offset, bool is_test) {
     uint32_t window, elapsed;
     if (!godox_dsp_generate_corrected(bits, count, offset, correction_hz, waveform, &window))
         return ESP_FAIL;
     esp_err_t e = iq_tx_load(waveform, GODOX_DSP_WORDS);
-    return e == ESP_OK ? iq_tx_play_bounded(window, &elapsed) : e;
+    if (e != ESP_OK) return e;
+    return is_test ? iq_tx_play_bounded_repeated(window, test_repeats, test_gap_us, &elapsed)
+                   : iq_tx_play_bounded(window, &elapsed);
 }
 esp_err_t godox_tx_release(void) {
     if (!active) return ESP_OK;
@@ -68,7 +77,7 @@ esp_err_t godox_tx_fire(void) {
     for (unsigned k = start; k < end && e == ESP_OK; k++) {
         uint8_t bytes[GODOX_FRAME_BYTES], bits[GODOX_FRAME_BITS];
         if (!godox_short_frame(netid, commands[k], bytes, bits)) { e = ESP_FAIL; break; }
-        e = transmit(bits, sizeof(bits), offset);
+        e = transmit(bits, sizeof(bits), offset, commands[k] == GODOX_TEST);
         if (e == ESP_OK && k + 1 < end && gaps[k]) vTaskDelay(pdMS_TO_TICKS(gaps[k]));
     }
     return finish(e);
@@ -85,7 +94,7 @@ esp_err_t godox_tx_sync_power(void) {
                                       k ? power_stop * 10 : 1, bytes, bits)) {
                 e = ESP_FAIL; break;
             }
-            e = transmit(bits, sizeof(bits), offset);
+            e = transmit(bits, sizeof(bits), offset, false);
             if (e == ESP_OK) vTaskDelay(pdMS_TO_TICKS(20));
         }
     }

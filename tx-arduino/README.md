@@ -124,3 +124,26 @@ mode 2 = PREPARE, pause configurable, TEST seul. Les r?p?titions RF internes
 restent inchang?es. `sync` permet de tester la puissance avec la correction
 courante; `probe -77 0 20` r?tablit les valeurs historiques et ?met un TEST.
 La correction est limit?e ? +/-250 kHz, les d?lais ? 1000 ms.
+
+## Benchmark du nombre de trames TEST (MF12)
+
+Regler manuellement le flash en RX, CH01, ID OFF, groupe A, M 1/128.
+Le benchmark ne fait pas de SYNC et ne modifie pas la puissance du flash.
+Il teste TEST seul puis PREPARE + TEST (20 ms de pause logicielle) pour
+1, 2, 3 copies TEST, a chaque correction de frequence.
+PREPARE et les autres commandes conservent leurs 3 copies d'origine.
+Intervalle entre copies TEST : 900 us. Pause entre tirs : 1,2 s, plus 0,8 s entre cas.
+
+- bench : 18 corrections (-200 a +200 kHz, pas de 25 kHz, plus -77 kHz),
+  108 cas de 3 tirs chacun (324 tirs). BOOT arrete le benchmark.
+- bench 0 : 6 cas a 0 kHz, 3 tirs par cas.
+- bench 150 5 : 6 cas a +150 kHz, 5 tirs par cas (1 a 10 autorises).
+- reps 1 : une seule copie TEST pour fire/probe; reps 2 1500 : deux copies,
+  intervalle de 1500 us. 1 a 3 copies et 0 a 5000 us autorises.
+- config 1 0 1 7 puis reps 1 puis probe 0 1 0 : TEST unique sans PREPARE.
+- reps 3 : retour aux 3 copies / 900 us.
+
+Noter pour chaque CASE le nombre de tirs avec 0, 1 ou plusieurs eclairs.
+TX_us mesure la duree logicielle complete du tir (pas la latence optique).
+ESP_OK n'est pas un acquittement du flash. A la fin, le benchmark restaure
+les valeurs radio historiques (-77 kHz, mode 0, 3 copies / 900 us).

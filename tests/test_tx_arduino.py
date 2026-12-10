@@ -15,7 +15,7 @@ HARNESS = r'''
 #include "iq_tx.h"
 #include "freertos/task.h"
 static unsigned calls, loaded, sent, cleanups, fail_at, fail_rate, fail_cleanup;
-static unsigned wifi, delays, keys[16], values[16], groups[16], commands[16];
+static unsigned wifi, delays, keys[16], values[16], groups[16], commands[16], copies[16], gaps_us[16];
 static int32_t offset_seen, correction_seen;
 static uint8_t pending[97];
 static size_t pending_count;
@@ -48,6 +48,7 @@ esp_err_t iq_tx_play_bounded(uint32_t window, uint32_t *elapsed) {
     unsigned encoded = 50024 / 100; // ID 99
     assert(octet(pending + 32) == (encoded >> 8));
     assert(octet(pending + 40) == (encoded & 255));
+    copies[sent] = 3; gaps_us[sent] = 900;
     commands[sent] = octet(pending + 72);
     if (pending_count == 97) {
         groups[sent] = octet(pending + 72);
@@ -55,6 +56,12 @@ esp_err_t iq_tx_play_bounded(uint32_t window, uint32_t *elapsed) {
         values[sent] = octet(pending + 88);
     }
     sent++; *elapsed = window; return ESP_OK;
+}
+esp_err_t iq_tx_play_bounded_repeated(uint32_t window, unsigned reps, uint32_t gap, uint32_t *elapsed) {
+    assert(pending_count == 81 && octet(pending + 72) == 9);
+    esp_err_t e = iq_tx_play_bounded(window, elapsed);
+    if (e == ESP_OK) { copies[sent-1] = reps; gaps_us[sent-1] = gap; }
+    return e;
 }
 void vTaskDelay(TickType_t ticks) { delays += ticks; }
 int main(void) {
@@ -82,7 +89,23 @@ int main(void) {
     reset(); assert(godox_tx_set_diagnostics(-200000, 2, 80) == ESP_OK);
     assert(godox_tx_fire() == ESP_OK && sent == 2 && commands[0] == 0x11 && commands[1] == 9);
     assert(delays == 80 && correction_seen == -200000);
+    assert(godox_tx_set_test_repeats(0, 900) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_set_test_repeats(4, 900) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_set_test_repeats(2, 5001) == ESP_ERR_INVALID_ARG);
+    for (unsigned rep = 1; rep <= 3; ++rep) {
+        reset(); assert(godox_tx_set_test_repeats(rep, 900) == ESP_OK);
+        assert(godox_tx_set_diagnostics(0, 1, 0) == ESP_OK);
+        assert(godox_tx_fire() == ESP_OK && sent == 1 && copies[0] == rep);
+        reset(); assert(godox_tx_set_diagnostics(0, 2, 20) == ESP_OK);
+        assert(godox_tx_fire() == ESP_OK && sent == 2 && copies[0] == 3 && copies[1] == rep);
+    }
+    reset(); assert(godox_tx_set_test_repeats(1, 1234) == ESP_OK);
     assert(godox_tx_set_diagnostics(-77000, 0, 20) == ESP_OK);
+    assert(godox_tx_fire() == ESP_OK && sent == 5);
+    assert(copies[0] == 3 && copies[1] == 1 && copies[2] == 1 && copies[3] == 3 && copies[4] == 3);
+    assert(gaps_us[1] == 1234 && gaps_us[0] == 900);
+    reset(); assert(godox_tx_sync_power() == ESP_OK && copies[0] == 3 && copies[1] == 3);
+    assert(godox_tx_set_test_repeats(3, 900) == ESP_OK);
     reset(); assert(godox_tx_configure(8, 99, 0, 7) == ESP_OK);
     assert(godox_tx_sync_power() == ESP_OK && sent == 10 && cleanups == 1);
     for (unsigned i = 0; i < 10; i++) {

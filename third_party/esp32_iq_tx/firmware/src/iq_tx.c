@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 #include "backend.h"
 
 static bool initialized, running, periodic;
@@ -141,4 +144,23 @@ esp_err_t iq_tx_play_bounded(uint32_t window_us, uint32_t *elapsed_us)
     esp_err_t err = iq_backend_play_bounded(loaded, window_us, elapsed_us);
     running = periodic = false;
     return err;
+}
+
+esp_err_t iq_tx_play_bounded_repeated(uint32_t window_us, unsigned repeats,
+                                      uint32_t gap_us, uint32_t *elapsed_us)
+{
+    if (!elapsed_us || !window_us || window_us > 1000 ||
+        repeats < 1 || repeats > 3 || gap_us > 5000)
+        return ESP_ERR_INVALID_ARG;
+#if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
+    const iq_tx_caps_t *caps = iq_backend_caps();
+    if (!initialized || running || !loaded) return ESP_ERR_INVALID_STATE;
+    if (loaded % caps->loop_alignment_samples) return ESP_ERR_INVALID_ARG;
+    esp_err_t err = iq_backend_play_bounded_repeated(loaded, window_us, repeats,
+                                                   gap_us, elapsed_us);
+    running = periodic = false;
+    return err;
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
 }

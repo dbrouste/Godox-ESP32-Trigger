@@ -55,6 +55,10 @@ esp_err_t iq_tx_stop(void);
 esp_err_t iq_tx_deinit(void);
 /* S3 local extension: software bounded loop window, not a hardware one-shot. */
 esp_err_t iq_tx_play_bounded(uint32_t window_us, uint32_t *elapsed_us);
+/* C3 only: bounded playback of 1..3 copies, with a 0..5000 us silent gap.
+ * Other targets return ESP_ERR_NOT_SUPPORTED. Default API remains unchanged. */
+esp_err_t iq_tx_play_bounded_repeated(uint32_t window_us, unsigned repeats,
+                                      uint32_t gap_us, uint32_t *elapsed_us);
 iq_tx_status_t iq_tx_status(void);
 
 static inline uint32_t iq_tx_pack(int16_t i, int16_t q)
