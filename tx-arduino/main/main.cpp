@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "godox_tx.h"
+#include "bench_feedback.h"
 
 static constexpr unsigned TRIGGER_BUTTON_PIN = 9;
 static char line[96];
@@ -129,6 +130,53 @@ static void fine(unsigned mode, unsigned gap, unsigned passes) {
     }
     finish_diagnostic(ch, id, group, power, e, cancelled, n);
 }
+/* Count short BOOT presses only in the observation window. A held press
+ * aborts, and an interrupted shot is not scored as a miss. */
+static bool collect_feedback(unsigned ms, unsigned &clicks, bool show_clicks) {
+    const uint32_t start = millis();
+    BenchFeedback feedback(start);
+    while (true) {
+        const uint32_t now = millis();
+        // Do not admit a new click after the deadline. Allow an existing
+        // press to finish (or abort) so a click cannot leak into the next shot.
+        if (now - start >= ms && !feedback.pending()) break;
+        const unsigned before = feedback.clicks;
+        feedback.update(digitalRead(TRIGGER_BUTTON_PIN) == LOW, now);
+        if (feedback.cancelled) {
+            // Consume the press; loop() must not send a TEST on return.
+            stable = previous = false;
+            changed = millis();
+            Serial.println("BENCH aborted (long BOOT press)");
+            return false;
+        }
+        if (show_clicks && feedback.clicks != before)
+            Serial.printf("  BOOT count=%u\n", feedback.clicks);
+        delay(5);
+    }
+    stable = previous = true;
+    changed = millis();
+    clicks = feedback.clicks;
+    return true;
+}
+static void benchmark_summary(const BenchStats *stats, unsigned count,
+                              const int *corrections, bool single, int correction,
+                              unsigned shots) {
+    Serial.println("BENCH_SUMMARY_BEGIN");
+    Serial.println("case,correction_khz,test_copies,prepare,planned,attempted,scored,missed,single,multiple,tx_error,unscored,success_pct");
+    for (unsigned i = 0; i < count; ++i) {
+        const BenchStats &s = stats[i];
+        const int corr = single ? correction : corrections[i / 6];
+        const unsigned scored = s.scored();
+        Serial.printf("%u,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,",
+                      i+1, corr, (i%6)/2+1, i%2, shots,
+                      unsigned(s.attempted), scored, unsigned(s.missed),
+                      unsigned(s.single), unsigned(s.multiple),
+                      unsigned(s.tx_error), s.unscored());
+        if (scored) Serial.printf("%.1f\n", 100.0 * s.single / scored);
+        else Serial.println("NA");
+    }
+    Serial.println("BENCH_SUMMARY_END");
+}
 /* The receiver is manually set to 1/128. No SYNC in this benchmark:
  * separate TEST reception from property reception and flash recycle effects. */
 static void benchmark(bool single, int correction, unsigned shots) {
@@ -138,33 +186,43 @@ static void benchmark(bool single, int correction, unsigned shots) {
     const int corrections[] = {-200,-175,-150,-125,-100,-77,-75,-50,-25,0,25,50,75,100,125,150,175,200};
     const unsigned count = single ? 1 : sizeof(corrections)/sizeof(corrections[0]);
     const unsigned total = count * 6;
-    unsigned n = 0;
+    BenchStats stats[sizeof(corrections)/sizeof(corrections[0]) * 6] = {};
+    unsigned n = 0, ignored = 0;
     bool cancelled = false;
     esp_err_t e = godox_tx_configure(1, 0, 1, 7);
     if (e != ESP_OK) { result(e); return; }
-    Serial.printf("BENCH CH01 ID OFF A: %u cases x %u shots; manually set MF12 1/128; no SYNC; BOOT=stop\n",
+    Serial.printf("BENCH CH01 ID OFF A: %u cases x %u shots; manually set MF12 1/128; no SYNC\n",
                   total, shots);
+    Serial.println("After each shot: BOOT once per observed flash, 2 s to answer; hold >=700 ms to stop.");
+    // Ignore clicks before the first shot, but allow cancellation.
+    if (!collect_feedback(800, ignored, false)) cancelled = true;
     for (unsigned i = 0; i < count && !cancelled && e == ESP_OK; ++i) {
         int corr = single ? correction : corrections[i];
         for (unsigned rep = 1; rep <= 3 && !cancelled && e == ESP_OK; ++rep) {
             for (unsigned mode = 1; mode <= 2 && !cancelled && e == ESP_OK; ++mode) {
-                if (abort_probe()) { cancelled = true; break; }
                 ++n;
+                BenchStats &s = stats[n-1];
                 e = godox_tx_set_diagnostics(corr * 1000, mode, 20);
                 if (e == ESP_OK) e = godox_tx_set_test_repeats(rep, 900);
                 if (e != ESP_OK) break;
                 Serial.printf("\nCASE %03u/%u corr=%+d kHz TEST copies=%u PREPARE=%s\n",
                               n, total, corr, rep, mode == 2 ? "yes" : "no");
                 for (unsigned j = 1; j <= shots && !cancelled && e == ESP_OK; ++j) {
-                    if (abort_probe()) { cancelled = true; break; }
                     Serial.printf("CASE %03u SHOT %u/%u : ", n, j, shots);
+                    ++s.attempted;
                     uint32_t t = micros();
                     e = godox_tx_fire();
                     uint32_t elapsed = micros() - t;
                     Serial.printf("%s TX_us=%lu\n", esp_err_to_name(e), (unsigned long)elapsed);
-                    if (e == ESP_OK && !probe_pause(1200)) cancelled = true;
+                    if (e != ESP_OK) { ++s.tx_error; break; }
+                    Serial.println("  OBSERVE: BOOT once per flash (2 s)");
+                    unsigned clicks = 0;
+                    if (!collect_feedback(2000, clicks, true)) { cancelled = true; break; }
+                    s.record(clicks);
+                    Serial.printf("  OBSERVED=%u (%s)\n", clicks,
+                                  clicks == 0 ? "MISS" : (clicks == 1 ? "SINGLE" : "MULTIPLE"));
                 }
-                if (!cancelled && e == ESP_OK && !probe_pause(800)) cancelled = true;
+                if (!cancelled && e == ESP_OK && !collect_feedback(800, ignored, false)) cancelled = true;
             }
         }
     }
@@ -173,6 +231,7 @@ static void benchmark(bool single, int correction, unsigned shots) {
     Serial.printf("BENCH %s after %u cases; default RF settings restored: %s\n",
                   cancelled ? "aborted" : (e == ESP_OK ? "complete" : "failed"),
                   n, esp_err_to_name(restore));
+    benchmark_summary(stats, n, corrections, single, correction, shots);
 }
 static void command(const char *s) {
     unsigned ch, id, group, power, count, mode, gap, passes, reps, shots;

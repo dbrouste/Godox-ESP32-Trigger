@@ -132,7 +132,7 @@ Le benchmark ne fait pas de SYNC et ne modifie pas la puissance du flash.
 Il teste TEST seul puis PREPARE + TEST (20 ms de pause logicielle) pour
 1, 2, 3 copies TEST, a chaque correction de frequence.
 PREPARE et les autres commandes conservent leurs 3 copies d'origine.
-Intervalle entre copies TEST : 900 us. Pause entre tirs : 1,2 s, plus 0,8 s entre cas.
+Intervalle entre copies TEST : 900 us. Fenetre de saisie BOOT de 2 s apres chaque tir, plus 0,8 s entre cas.
 
 - bench : 18 corrections (-200 a +200 kHz, pas de 25 kHz, plus -77 kHz),
   108 cas de 3 tirs chacun (324 tirs). BOOT arrete le benchmark.
@@ -143,7 +143,17 @@ Intervalle entre copies TEST : 900 us. Pause entre tirs : 1,2 s, plus 0,8 s entr
 - config 1 0 1 7 puis reps 1 puis probe 0 1 0 : TEST unique sans PREPARE.
 - reps 3 : retour aux 3 copies / 900 us.
 
-Noter pour chaque CASE le nombre de tirs avec 0, 1 ou plusieurs eclairs.
+Apres chaque tir, appuyer bri?vement sur BOOT une fois par eclair observe.
+Ne rien faire si aucun eclair. Le compteur est valide au relachement du bouton
+(apres anti-rebond de 30 ms). Une pression longue (700 ms) interrompt le
+benchmark; le tir interrompu n'est pas note comme rate.
+Ne pas appuyer pendant les pauses entre cas (clics ignores, appui long actif).
+Le benchmark imprime un CSV entre BENCH_SUMMARY_BEGIN et BENCH_SUMMARY_END,
+meme si interrompu. scored = tirs notes; missed/single/multiple = categories;
+tx_error = erreurs du pilote; unscored = tirs emis mais non notes.
+success_pct = 100 * single/scored (NA si aucun tir note).
+Les cas partiels ne sont pas consideres comme valides a 100 % du plan.
+Les commandes diag/fine gardent leur ancien comportement (BOOT = arret immediat).
 TX_us mesure la duree logicielle complete du tir (pas la latence optique).
 ESP_OK n'est pas un acquittement du flash. A la fin, le benchmark restaure
 les valeurs radio historiques (-77 kHz, mode 0, 3 copies / 900 us).
