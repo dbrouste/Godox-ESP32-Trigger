@@ -1,274 +1,284 @@
-# 功能操作图解
+# Guide utilisateur illustré
 
-适用于 v0.6.5。以下配图均由当前固件的 C 渲染函数和内嵌字体生成，页面为原生 200 × 200 像素。电量、参数、计数与扫描组合使用示例数据。墨水屏触摸后需要等待刷新，再进行下一步操作。
+Ce guide concerne la **v0.6.5**. Toutes les illustrations proviennent des fonctions de rendu C et des polices intégrées au firmware, en résolution native **200 × 200 pixels**. Les valeurs de batterie, les paramètres, les compteurs et les couples détectés sont des exemples. Après chaque action tactile sur l'écran e-paper, attendez la fin du rafraîchissement avant de continuer.
 
-- 主菜单与返回。[页面导航](#navigation)
-- 单个 CH / ID 群闪。[引闪控制](#single)
-- 六项参数与数字键盘。[参数编辑](#parameters)
-- 波形缓存与准备进度。[参数准备](#preparation)
-- 手动添加 CH / ID。[手动组合](#manual)
-- 扫描未知引闪器。[接收信号](#scan)
-- 查看、翻页与清空组合。[组合管理](#targets)
-- 多个 CH / ID 群闪。[共同引闪](#joint)
-- 计数、停止、完成与重播。[执行状态](#execution)
-- 电池与局部刷新。[屏幕状态](#display)
-- PWR 休眠与唤醒。[电源操作](#power)
-- 串口配置与 IQ 导出。[串口操作](#console)
+- Menu principal et retour : [navigation](#navigation)
+- Déclenchement sur un CH / ID : [contrôle du flash](#single)
+- Six paramètres et clavier numérique : [édition](#parameters)
+- Préparation et cache des formes d'onde : [préparation](#preparation)
+- Saisie directe de couples CH / ID : [ajout manuel](#manual)
+- Détection d'émetteurs inconnus : [réception](#scan)
+- Consultation, pagination et suppression : [couples enregistrés](#targets)
+- Déclenchement de plusieurs CH / ID : [déclenchement groupé](#joint)
+- Compteurs, arrêt, fin et relance : [état d'exécution](#execution)
+- Batterie et rafraîchissement partiel : [écran](#display)
+- Mise en veille et réveil par PWR : [alimentation](#power)
+- Configuration série et export IQ : [console](#console)
+
+**Remarque :** le firmware et les illustrations affichent actuellement des libellés en chinois. Leurs traductions sont données dans ce guide. Cette traduction documentaire ne change pas la langue de l'interface embarquée.
 
 <a id="navigation"></a>
 
-## 页面导航
+## Navigation entre les écrans
 
-![主菜单](images/home.png)
+![Menu principal](images/home.png)
 
-1. 开机后进入「灯光控制」主菜单。
-2. 点击上方「引闪控制」，设置一个 CH / ID 的引闪任务。
-3. 点击下方「共同引闪」，接收现场信号并控制多个组合。
-4. 在功能页面按 PWR 返回主菜单，运行或接收中的任务会先停止。
-5. 两个功能的待机参数页也支持点击左上角标题区域返回主菜单。
+1. Au démarrage, l'appareil affiche le menu principal « 灯光控制 » (contrôle de l'éclairage).
+2. Touchez « 引闪控制 » (contrôle du flash), en haut, pour préparer un déclenchement sur un seul couple CH / ID.
+3. Touchez « 共同引闪 » (déclenchement groupé), en bas, pour recevoir des signaux et contrôler plusieurs couples.
+4. Depuis une fonction, appuyez sur **PWR** pour revenir au menu principal. Une tâche d'émission ou de réception en cours est d'abord arrêtée.
+5. En attente, les deux écrans de paramètres permettent également de revenir au menu en touchant le titre en haut à gauche.
 
-BOOT 在功能参数页用于开始任务，在运行页用于停止任务。PWR 在功能页用于返回主菜单，在主菜单用于休眠，休眠后用于唤醒。
+Sur un écran de paramètres, **BOOT** lance la tâche ; en cours d'exécution, BOOT l'arrête. Depuis une fonction, **PWR** revient au menu principal ; depuis le menu, il met l'appareil en veille ; en veille, il le réveille.
 
 <a id="single"></a>
 
-## 引闪控制
+## Contrôle du flash
 
-**设置参数**
+**Réglage des paramètres**
 
-![引闪控制参数页](images/control.png)
+![Paramètres de contrôle du flash](images/control.png)
 
-**执行中**
+**Exécution en cours**
 
-![引闪执行计数](images/running.png)
+![Compteur de déclenchements](images/running.png)
 
-1. 先在灯具上设置频道、组和 ID。例如 CH08、Group A、ID OFF。
-2. 进入「引闪控制」，将 CH、ID 设置为与灯具匹配的值，Group 选择要配置功率的组。
-3. 初次可选择功率 1/128、次数 3、间隔 1000ms，便于观察每次闪光。
-4. 等待准备过程结束、底部出现「BOOT 开始」后，按 BOOT 执行。
-5. 运行页显示已发送数、总次数、进度、间隔和功率，下方显示本次 CH / ID / Group。
+1. Configurez d'abord le canal, le groupe et l'ID sur le flash, par exemple CH08, groupe A et ID OFF.
+2. Ouvrez « 引闪控制 » (contrôle du flash), réglez CH et ID pour correspondre au flash et choisissez avec Group le groupe dont la puissance doit être configurée.
+3. Pour le premier essai, sélectionnez 1/128, 3 déclenchements, à 1 000 ms d'intervalle.
+4. Attendez la fin de la préparation et l'indication « BOOT 开始 » (BOOT : démarrer), puis appuyez sur **BOOT**.
+5. L'écran d'exécution indique le nombre de commandes émises, le nombre total prévu, la progression, l'intervalle et la puissance. CH / ID / Group sont indiqués en bas.
 
-若底部显示「BOOT 准备」，先按 BOOT 进行准备，待参数页刷新完成后再次按 BOOT 开始。
-TEST 会触发相同 CH / ID 的灯具，Group 指定功率配置对象。灯具上的 CH / ID 需要手动匹配。
+Si l'écran affiche « BOOT 准备 » (BOOT : préparer), appuyez d'abord sur BOOT pour lancer la préparation. Lorsque l'écran des paramètres est de nouveau affiché, appuyez une seconde fois pour démarrer.
+
+Les trames TEST déclenchent les flashs ayant les mêmes CH et ID ; Group détermine le groupe dont la puissance est configurée. CH et ID doivent être réglés manuellement sur les flashs.
 
 <a id="parameters"></a>
 
-## 参数编辑
+## Modification des paramètres
 
-点击参数卡片进入编辑页。数字字段首次输入会替换旧值，「退格」删除末位，「清空」清除输入。「确认」保存，「取消」放弃本次修改。范围不合法时，确认按钮显示为不可用。
+Touchez une carte de paramètre pour ouvrir son éditeur. La première saisie numérique remplace l'ancienne valeur ; « 退格 » efface le dernier chiffre et « 清空 » vide le champ. « 确认 » confirme et « 取消 » annule. Si la valeur est hors limites, le bouton de confirmation est désactivé.
 
-### CH
+### CH — Canal
 
-点击「频道」，输入 1–32 后确认。用于匹配灯具频道。
+Touchez « 频道 » (canal), saisissez un nombre de **1 à 32** puis confirmez. Il doit correspondre au canal du flash.
 
-![CH 数字键盘](images/editor.png)
+![Clavier numérique CH](images/editor.png)
 
-### Group
+### Group — Groupe
 
-点击「分组」，选择 ALL 或 A–E 后确认。ALL 会为 A–E 分别配置功率。
+Touchez « 分组 » (groupe), choisissez **ALL** ou **A à E**, puis confirmez. ALL configure séparément la puissance des groupes A à E.
 
-![分组选项](images/group.png)
+![Choix du groupe](images/group.png)
 
-### ID
+### ID — Identifiant radio
 
-点击「无线 ID」，输入 1–99；点击左下方「OFF」可关闭 ID，再按确认。没有 ID 设置的旧灯具使用 OFF。
+Touchez « 无线 ID » (ID radio), saisissez **1 à 99**, ou touchez « OFF » en bas à gauche pour désactiver l'ID, puis confirmez. Choisissez OFF pour les anciens flashs dépourvus d'ID.
 
-![ID 编辑与 OFF 按钮](images/id.png)
+![Édition de l'ID et bouton OFF](images/id.png)
 
-### 功率
+### Puissance
 
-点击「功率」，选择 1/128 至 1/1 的整档功率后确认。
+Touchez « 功率 » (puissance), choisissez une valeur entre **1/128 et 1/1**, par diaphragmes entiers, puis confirmez.
 
-![功率选项](images/power.png)
+![Choix de puissance](images/power.png)
 
-### 次数
+### Nombre de déclenchements
 
-点击「次数」，输入 1–999 后确认。共同引闪时该数值表示发送轮次。
+Touchez « 次数 » (nombre), saisissez **1 à 999** puis confirmez. En mode groupé, ce nombre correspond au nombre de **cycles**.
 
-![次数编辑](images/count.png)
+![Édition du nombre de déclenchements](images/count.png)
 
-### 间隔
+### Intervalle
 
-点击「间隔 ms」，输入 1–60000 后确认。例如 1000 表示请求每秒开始一轮。
+Touchez « 间隔 ms » (intervalle, en ms), saisissez **1 à 60 000** puis confirmez. Par exemple, 1000 demande un nouveau cycle toutes les secondes.
 
-![间隔编辑](images/interval.png)
+![Édition de l'intervalle](images/interval.png)
 
-参数会保存到设备。共同引闪页可以编辑功率、次数、间隔和 Group，目标 CH / ID 来自手动添加或接收确认的组合列表。
-间隔是软件请求值，实际速度还受灯具回电、射频准备和组合数量影响。
+Les paramètres sont sauvegardés sur l'appareil. En mode groupé, vous pouvez modifier la puissance, le nombre de cycles, l'intervalle et Group ; les couples CH / ID proviennent de la liste enregistrée manuellement ou confirmée par réception.
+
+L'intervalle est une consigne logicielle : la cadence réelle dépend aussi du recyclage des flashs, de la préparation RF et du nombre de couples.
 
 <a id="preparation"></a>
 
-## 参数准备与波形缓存
+## Préparation des paramètres et cache des formes d'onde
 
-![准备进度与当前操作](images/preparing.png)
+![Progression et opération courante](images/preparing.png)
 
-1. 在引闪控制页修改 CH、ID、Group 或功率并确认后，设备检查或重建波形缓存。
-2. 弹窗显示进度及当前操作，例如检查缓存、擦除旧缓存、计算功率波形、保存或校验波形。
-3. 等待弹窗关闭、参数页刷新完成，再按 BOOT 开始。
+1. Après modification et validation de CH, ID, Group ou puissance, l'appareil vérifie ou reconstruit le cache des formes d'onde.
+2. Une fenêtre montre la progression et l'opération en cours : consultation du cache, suppression d'anciennes données, calcul des formes d'onde de puissance, enregistrement ou vérification.
+3. Attendez la fermeture de la fenêtre et la réapparition de l'écran des paramètres, puis appuyez sur **BOOT**.
 
-准备过程中触摸和 BOOT 操作被锁定。仅修改次数、间隔时可复用已有射频波形。
-共同引闪开始前也会显示缓存或配置目标功率的准备进度。
+Les interactions tactiles et BOOT sont verrouillés pendant la préparation. Une modification limitée au nombre de déclenchements ou à l'intervalle peut réutiliser les formes d'onde existantes.
+
+Une préparation du cache ou de la configuration des puissances s'affiche également avant le déclenchement groupé.
 
 <a id="manual"></a>
 
-## 手动添加 CH / ID
+## Ajouter manuellement un couple CH / ID
 
-已知现场灯具的 CH / ID 时，可以直接建立组合。
+Si les CH / ID des flashs sont connus, créez directement leurs couples.
 
-![手动添加页面](images/manual.png)
+![Écran d'ajout manuel](images/manual.png)
 
-1. 进入「共同引闪」，点击「已存 N」。
-2. 在组合列表中点击「手动添加」。
-3. 点击「频道」卡片，输入 1–32 后确认。
-4. 点击「无线 ID」卡片，输入 1–99，或点 OFF 后确认。
-5. 点击「添加组合」，看到「已保存，可继续添加」后可继续修改并添加下一组。
-6. 点击底部「返回组合列表」核对目标，再返回共同引闪页按 BOOT 执行。
+1. Ouvrez « 共同引闪 » (déclenchement groupé), puis « 已存 N » (N couples enregistrés).
+2. Dans la liste, touchez « 手动添加 » (ajout manuel).
+3. Touchez « 频道 » (canal), saisissez **1 à 32** et confirmez.
+4. Touchez « 无线 ID » (ID radio), saisissez **1 à 99** ou sélectionnez **OFF**, puis confirmez.
+5. Touchez « 添加组合 » (ajouter le couple). Le message « 已保存，可继续添加 » signifie que l'ajout a réussi et que vous pouvez en saisir un autre.
+6. Touchez « 返回组合列表 » (retour à la liste), vérifiez les couples, revenez au mode groupé, puis appuyez sur **BOOT**.
 
-![添加后的提示](images/manual-saved.png)
+![Confirmation de l'ajout](images/manual-saved.png)
 
-手动组合与扫描组合共用最多32项的列表。相同 CH / ID 会提示「组合已存在」，满32项提示「组合已满」。保存失败时会提示重试，失败项不会加入列表。
+Les couples saisis et détectés partagent une même liste de **32 entrées maximum**. « 组合已存在 » signale un doublon CH / ID, « 组合已满 » indique une liste pleine. En cas d'échec de sauvegarde, l'appareil propose de réessayer ; l'entrée non sauvegardée n'est pas ajoutée.
 
-![重复组合提示](images/manual-duplicate.png)
+![Message de doublon](images/manual-duplicate.png)
 
-手动添加项的识别次数从0开始，实际接收确认后才增加。参数编辑页的「取消」放弃草稿，添加成功的组合会在重启后恢复。
+Le compteur d'identifications d'un couple ajouté manuellement commence à zéro et n'augmente qu'après confirmation par réception radio. « 取消 » annule le brouillon dans l'éditeur. Les couples ajoutés avec succès sont restaurés après redémarrage.
 
 <a id="scan"></a>
 
-## 接收未知引闪器信号
+## Recevoir les signaux d'un émetteur inconnu
 
-**等待信号**
+**En attente de signal**
 
-![等待引闪信号](images/scan-empty.png)
+![Attente d'une émission](images/scan-empty.png)
 
-**已发现组合**
+**Couples détectés**
 
-![接收过程中显示组合](images/scan.png)
+![Couples visibles pendant la réception](images/scan.png)
 
-1. 从主菜单进入「共同引闪」，点击左上方「接收信号」。
-2. 让现场真实引闪器反复发送 TEST，逐台操作便于辨认来源。
-3. 顶部显示当前扫描频道和剩余秒数。经过确认的 CH / ID 会立即进入列表并保存。
-4. 点击底部「停止接收」或按 BOOT 结束本轮，最长接收时间为 120 秒。
-5. 接收结束后，点击底部「返回共同引闪」继续设置任务。
+1. Dans le menu principal, ouvrez « 共同引闪 » (déclenchement groupé), puis « 接收信号 » (recevoir les signaux) en haut à gauche.
+2. Déclenchez régulièrement TEST sur les émetteurs présents, un par un si possible pour identifier leur origine.
+3. En haut, l'écran indique le canal actuellement exploré et le nombre de secondes restantes. Les couples CH / ID confirmés sont immédiatement affichés et sauvegardés.
+4. Touchez « 停止接收 » (arrêter la réception) en bas ou appuyez sur **BOOT**. La session dure au maximum **120 secondes**.
+5. Une fois la réception terminée, touchez « 返回共同引闪 » (retour au déclenchement groupé).
 
-设备自动轮转覆盖 CH1–32，识别 ID OFF / 1–99。双采样率确认需要重复信号，短促单次发送可能需要重试。
-v0.6.3 一轮 CH14 / ID OFF 实测约 10.6 秒完成确认，实际时间随发送节奏和环境变化。
+Le balayage couvre automatiquement les canaux **CH1 à CH32** et reconnaît ID OFF ou 1 à 99. La confirmation utilise deux fréquences d'échantillonnage et nécessite des émissions répétées ; un TEST isolé peut devoir être renouvelé.
+
+Une réception réelle sur **CH14 / ID OFF**, en v0.6.3, a été confirmée après environ **10,6 s**. Le délai varie avec la cadence d'émission et l'environnement.
 
 <a id="targets"></a>
 
-## 已存组合的查看、翻页与清空
+## Consulter, parcourir et effacer les couples enregistrés
 
-**第一页**
+**Première page**
 
-![已存组合与清空入口](images/targets.png)
+![Liste et bouton de suppression](images/targets.png)
 
-**下一页**
+**Page suivante**
 
-![已存组合第二页](images/targets-page2.png)
+![Deuxième page de la liste](images/targets-page2.png)
 
-**清空后**
+**Après effacement**
 
-![空组合列表](images/targets-empty.png)
+![Liste vide](images/targets-empty.png)
 
-1. 在共同引闪页点击右上方「已存 N」，打开缓存列表。
-2. 每页最多显示 4 个组合，点击「上页」「下页」翻页。每行右侧数字是该组合的累计识别次数。
-3. 相同 CH / ID 再次被确认时，识别次数增加。列表最多保存 32 个不同组合。
-4. 接收停止后，点击右上方「清空」会立即删除全部已存组合，请在需要重新布置现场时使用。
-5. 点击底部「返回共同引闪」退出列表。设备会保存组合，重启后可继续使用。
+1. Sur l'écran groupé, touchez « 已存 N » (N couples enregistrés) en haut à droite pour ouvrir la liste.
+2. Jusqu'à **4 couples** sont affichés par page. « 上页 » (page précédente) et « 下页 » (page suivante) permettent de naviguer. Le nombre à droite est le compteur cumulé d'identifications.
+3. Chaque nouvelle confirmation d'un même CH / ID incrémente ce compteur. Jusqu'à **32 couples distincts** sont sauvegardés.
+4. Après l'arrêt de la réception, « 清空 » (vider) en haut à droite supprime **immédiatement tous les couples**. Utilisez-le uniquement si vous souhaitez reconfigurer la liste.
+5. Touchez « 返回共同引闪 » (retour au déclenchement groupé). Les couples sont sauvegardés et restent disponibles après redémarrage.
 
 <a id="joint"></a>
 
-## 共同引闪
+## Déclenchement groupé
 
-**配置共同引闪**
+**Réglages du mode groupé**
 
-![共同引闪配置页](images/joint.png)
+![Paramètres du déclenchement groupé](images/joint.png)
 
-**发送轮次**
+**Cycles envoyés**
 
-![共同引闪运行页](images/joint-running.png)
+![Exécution des cycles](images/joint-running.png)
 
-1. 先手动添加组合或完成信号接收，在「已存」列表核对目标。
-2. 返回共同引闪页，点击卡片设置统一功率、次数、间隔和 Group。
-3. 按 BOOT 开始，等待准备弹窗结束后进入运行页。
-4. 每一轮会向所有已存 CH / ID 组合依次发送引闪命令。运行页显示「已发送轮次」和组合数量。
-5. 按 BOOT 或点击底部「停止」结束后续轮次。
+1. Ajoutez les couples manuellement ou recevez les signaux radio, puis vérifiez la liste « 已存 ».
+2. Revenez à l'écran groupé et réglez la puissance, le nombre de cycles, l'intervalle et Group communs.
+3. Appuyez sur **BOOT**. L'appareil prépare les formes d'onde, puis ouvre l'écran d'exécution.
+4. À chaque cycle, il envoie successivement des commandes de déclenchement à **tous** les couples CH / ID enregistrés. L'écran montre le nombre de cycles envoyés et le nombre de couples.
+5. Appuyez sur **BOOT** ou touchez « 停止 » (arrêter) pour annuler les cycles suivants.
 
-例如已存 3 个组合、次数设为 10，则请求执行 10 轮，每轮遍历 3 个组合。
-单路射频逐个发送，组合之间存在时间差。组合数量和准备开销会影响最短可执行间隔。
+Par exemple, avec **3 couples** enregistrés et un nombre de **10**, le programme tente **10 cycles** parcourant chacun les trois couples.
+
+La radio étant unique, les commandes partent successivement et non simultanément. Le nombre de couples et le temps de préparation limitent l'intervalle minimal réalisable.
 
 <a id="execution"></a>
 
-## 停止、完成与再次执行
+## Arrêter, terminer et relancer
 
-**运行中**
+**Exécution en cours**
 
-![运行中与停止入口](images/running.png)
+![Exécution et arrêt](images/running.png)
 
-**已停止**
+**Arrêt manuel**
 
-![手动停止后的页面](images/stopped.png)
+![Écran après arrêt](images/stopped.png)
 
-**执行完成**
+**Exécution terminée**
 
-![正常执行完成](images/done.png)
+![Écran de fin](images/done.png)
 
-1. 运行中按 BOOT，或触摸底部「停止 / BOOT」，取消后续发送。
-2. 停止后显示「已停止」及已经下发的计数，正常达到设定次数后显示「执行完成」。
-3. 点击「返回参数」可修改下一次任务，按 BOOT 可从头重播。
-4. 若界面提示重新准备，等待准备和参数页刷新完成后再开始。
+1. Pendant l'exécution, appuyez sur **BOOT** ou touchez « 停止 / BOOT » en bas de l'écran pour annuler les envois suivants.
+2. Après un arrêt manuel, l'écran indique « 已停止 » (arrêté) et le nombre de commandes déjà émises. En cas d'achèvement normal, « 执行完成 » (terminé) apparaît.
+3. Touchez « 返回参数 » (retour aux paramètres) pour modifier la prochaine opération, ou appuyez sur **BOOT** pour relancer depuis le début.
+4. Si une préparation est à nouveau demandée, attendez sa fin et le rafraîchissement de l'écran avant de redémarrer.
 
-运行时参数编辑锁定。出现「延迟」表示当前节拍无法按请求的间隔执行。
-设备没有闪光灯端确认，计数记录已下发命令或轮次，实际闪光还需观察灯具。
+Les paramètres ne peuvent pas être modifiés pendant l'exécution. Une indication « 延迟 » (retard) signifie que l'intervalle demandé n'est pas tenable.
 
-### 准备失败时
+Aucun acquittement n'est reçu des flashs : les compteurs correspondent aux **commandes ou cycles envoyés**, pas aux éclairs effectivement émis.
 
-![准备失败与错误码](images/prepare-error.png)
+### En cas d'échec de préparation
 
-记录页面中的错误码，点击「返回参数」核对配置，再按 BOOT 重试。串口 `status` 可查看最后的返回状态。
-图中 `ERR 0x101` 为示例错误状态，排查时以设备实际显示为准。
+![Erreur de préparation et code](images/prepare-error.png)
+
+Relevez le code affiché, touchez « 返回参数 » (retour aux paramètres), vérifiez les valeurs et relancez la préparation avec BOOT. La commande série `status` permet de consulter le dernier état de retour.
+
+Le code `ERR 0x101` de l'illustration est un **exemple** : utilisez le code effectivement affiché par votre appareil pour le diagnostic.
 
 <a id="display"></a>
 
-## 电池显示与局部刷新
+## Batterie et rafraîchissement partiel
 
-![右上角电池图标和百分比](images/home.png)
+![Icône et pourcentage de batterie](images/home.png)
 
-- 页面右上角显示电池图标及电压估算百分比，示例为 85%。
-- 编辑参数、计数变化和电量更新时，设备会刷新对应区域。点击后等待新页面显示完成再继续。
-- 电量估算会受负载和电池状态影响，当前显示用于参考剩余电量。
+- L'angle supérieur droit affiche la batterie et un pourcentage estimé à partir de sa tension, **85 %** dans l'illustration.
+- L'écran ne rafraîchit que les zones concernées lors des modifications de paramètres, de compteur ou de batterie. Attendez que l'affichage se stabilise après chaque interaction.
+- L'estimation varie selon la charge et l'état de la batterie : elle fournit seulement une indication de l'autonomie restante.
 
 <a id="power"></a>
 
-## PWR 休眠与唤醒
+## Veille et réveil avec PWR
 
-**唤醒后的主菜单**
+**Menu après le réveil**
 
-![唤醒后主菜单](images/home.png)
+![Menu principal après réveil](images/home.png)
 
-**休眠时全白屏**
+**Écran entièrement blanc en veille**
 
-![休眠全白屏](images/sleep.png)
+![Écran blanc en veille](images/sleep.png)
 
-1. 功能页按下并松开 PWR，停止当前任务并返回主菜单；编辑中的草稿会放弃。
-2. 在主菜单再次按下并松开 PWR，清白屏后进入深度睡眠。
-3. 休眠时再次按 PWR 唤醒，进入主菜单，保存的参数与组合会恢复。
-4. 长按只触发一次，松开后重新按下才执行下一步。
+1. Depuis une page de fonction, appuyez puis relâchez **PWR** pour arrêter la tâche et revenir au menu. Toute modification en cours non confirmée est abandonnée.
+2. Depuis le menu principal, appuyez puis relâchez **PWR** pour blanchir l'écran et entrer en **sommeil profond**.
+3. Pendant la veille, appuyez à nouveau sur **PWR** pour réveiller l'appareil et revenir au menu. Les paramètres et couples enregistrés sont restaurés.
+4. Un appui long ne déclenche qu'une seule action : relâchez puis réappuyez pour passer à l'étape suivante.
 
-右图由固件休眠状态直接渲染，因此整张图为白色。休眠采用电源保持与深度睡眠，电池仍与设备连接。
+L'illustration de veille est entièrement blanche car elle est générée directement depuis l'état de veille du firmware. La batterie reste connectée pendant le sommeil profond.
 
 <a id="console"></a>
 
-## 串口配置与接收日志
+## Console série et journaux IQ
 
-**在设备查看配置**
+**Configuration visible sur l'appareil**
 
-![触摸端参数查看页](images/control.png)
+![Paramètres affichés](images/control.png)
 
-**在设备观察接收**
+**Observation de la réception**
 
-![触摸端接收状态](images/scan.png)
+![État de réception](images/scan.png)
 
-连接设备 USB 串口，在 ESP-IDF 环境中运行 `idf.py -p YOUR_PORT monitor`，将端口替换为实际设备。
-以下命令可设置一组引闪控制参数，并执行任务。
+Connectez le port série USB de l'appareil et lancez `idf.py -p YOUR_PORT monitor` depuis l'environnement ESP-IDF, en remplaçant `YOUR_PORT` par le port réel.
+
+Voici un exemple de configuration et de lancement :
 
 ```text
 status
@@ -283,22 +293,23 @@ stage
 stop
 ```
 
-逐条等待命令完成。`prepare` 后先等待设备准备完成，再发送 `stage`。命令参数可在触摸端的引闪控制页核对。
+Attendez la fin de chaque commande. Après `prepare`, attendez que l'appareil soit prêt avant d'envoyer `stage`. Les réglages peuvent être vérifiés depuis l'écran tactile de contrôle du flash.
 
-- `status`。查看配置、最后返回码、采样数和已存组合。
-- `plan`。查看当前射频发送计划。
-- `scan`。开始自动扫频接收。
-- `scan 14`。固定接收 CH14，用于已知频道排查。
-- `stop`。请求停止当前任务。
-- `rx_dump`。停止扫描并等待空闲，导出保留的 IQ。
-- `dryrun 1000`。输出旧 CH08 / ID OFF 两次 TEST 的离线计划。
-- `fire 1000`。执行旧 CH08 / ID OFF 两次 TEST 诊断，间隔参数为 1000ms。
+- `status` : configuration, dernier code de retour, nombre d'échantillons et couples enregistrés.
+- `plan` : plan d'émission RF courant.
+- `scan` : balayage automatique en réception.
+- `scan 14` : réception fixe sur CH14 pour un diagnostic ciblé.
+- `stop` : demande d'arrêt de la tâche courante.
+- `rx_dump` : arrêt du balayage, attente de l'inactivité et export des IQ conservées.
+- `dryrun 1000` : affiche hors ligne l'ancien plan de deux TEST sur CH08 / ID OFF.
+- `fire 1000` : exécute l'ancien diagnostic de deux TEST sur CH08 / ID OFF, à 1 000 ms d'intervalle.
 
-导出完整日志前关闭其他串口监视器，在项目目录运行以下工具。扫描期间持续操作真实引闪器发送 TEST。
+Pour enregistrer le journal complet, fermez les autres moniteurs série puis exécutez à la racine du projet. Faites émettre des TEST par le véritable émetteur pendant l'acquisition :
 
 ```powershell
 ./tools/capture_rx_log.ps1 -Port COM5 -Seconds 60
 ```
 
-工具会扫描、停止并导出 IQ，在结束时给出日志文件路径。固定频道测试可附加 `-Channel 14`。
-跨平台工具和离线解析方法见 [日志导出说明](capture_rx_log.md)。
+L'outil lance la réception, l'arrête et exporte les IQ. Il affiche le chemin du journal en fin d'opération. Pour un canal fixe, ajoutez `-Channel 14`.
+
+Les variantes multiplateformes et l'analyse hors ligne sont décrites dans [l'export des journaux](capture_rx_log.md).

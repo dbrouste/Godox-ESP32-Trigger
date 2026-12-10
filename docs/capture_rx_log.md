@@ -1,25 +1,31 @@
-# 接收日志直接保存到文件
+# Enregistrer directement les journaux de réception
 
-先关闭串口监视器，在项目目录打开PowerShell。
+Fermez d'abord le moniteur série, puis ouvrez PowerShell à la racine du projet :
 
 ```powershell
 ./tools/capture_rx_log.ps1 -Port COM5 -Seconds 60
 ```
 
-工具会读取状态、停止已有任务、启动全CH扫描，60秒后停止扫描并导出IQ。扫描期间多次按真实引闪器的TEST。文件保存到项目的`artifacts/rx-logs`，结束时打印绝对路径并校验16128个采样是否完整。
+Le programme consulte l'état, arrête les tâches en cours, lance un balayage de tous les canaux, l'arrête après 60 secondes, puis exporte les données IQ. Pendant le balayage, appuyez plusieurs fois sur TEST sur un véritable émetteur. Les fichiers sont enregistrés dans `artifacts/rx-logs`. En fin d'opération, l'outil affiche le chemin absolu et vérifie l'intégrité des **16 128 échantillons**.
 
-定位某一已知频道时，可用 `-Channel 14` 固定接收 CH14。省略该参数使用正常的自动扫频。
-v0.6.3 的 IQ 导出优先保留复核阶段的 40 MS/s 采样，便于分析候选已出现但未入库的问题。
-`python tools/decode_rx_dump.py 日志路径` 会分别列出完整帧与复核帧头的解码结果。
+Pour un canal connu, ajoutez `-Channel 14` afin de recevoir uniquement sur CH14. Sans cette option, le balayage automatique normal est utilisé.
 
-仅导出设备已经保留的采样可使用以下命令。
+Depuis la v0.6.3, l'export IQ conserve de préférence les échantillons de vérification à **40 MS/s**, utiles lorsqu'un candidat est détecté mais non ajouté à la liste.
+
+La commande suivante affiche séparément le décodage des trames complètes et des en-têtes capturés lors de la vérification :
+
+```sh
+python tools/decode_rx_dump.py CHEMIN_DU_JOURNAL
+```
+
+Pour exporter uniquement les échantillons déjà conservés par l'appareil :
 
 ```powershell
 ./tools/capture_rx_log.ps1 -Port COM5 -DumpOnly
 ```
 
-省略`-Port`时自动选择唯一的Espressif USB设备。工具使用现有ESP-IDF Python环境中的pyserial，处理固件命令行的终端光标查询，将收到的原始字节直接写入文件。终端仅显示进度。
+Si `-Port` est omis, le seul périphérique USB Espressif détecté est choisi automatiquement. L'outil utilise `pyserial` de l'environnement Python ESP-IDF existant, gère les requêtes de position du curseur émises par la console et écrit directement les octets reçus dans le fichier. Le terminal ne montre que la progression.
 
-开始扫描会清除上一轮的诊断采样。导出期间请等工具结束后再重新打开其他串口程序。中断、超时或设备拒绝导出时，已经收到的内容保存在文件中。
+**Attention :** le démarrage d'un nouveau balayage efface les échantillons diagnostiques de la session précédente. Attendez la fin de l'export avant de rouvrir un autre programme série. En cas d'interruption, d'expiration du délai ou de refus d'export par l'appareil, les données déjà reçues restent dans le fichier.
 
-CH11/CH14排查时建议各保存一轮独立扫描，使用不同文件名。导出的是一次扫描中保留的一份候选IQ，需结合日志里的LO和实际解码结果判断它对应的CH。
+Pour diagnostiquer CH11 et CH14, enregistrez idéalement un balayage indépendant par canal, dans des fichiers différents. L'export contient un seul candidat IQ conservé pendant le balayage : utilisez sa fréquence d'oscillateur local (LO) et les résultats du décodage pour déterminer le canal concerné.

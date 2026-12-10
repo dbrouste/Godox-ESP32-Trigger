@@ -1,11 +1,11 @@
-# 文档索引
+# Index de la documentation
 
-- [项目功能与构建](../README.md)
-- [功能操作图解](user-guide.md)
-- [开发与源码发布](development.md)
-- [串口与IQ导出](capture_rx_log.md)
-- [验证范围](validation-current.json)
-- [UI图片来源](images/README.md)
-- [第三方来源与许可](../third_party/README.md)
+- [Présentation, fonctionnalités et compilation](../README.md)
+- [Guide utilisateur illustré](user-guide.md)
+- [Développement et publication du code source](development.md)
+- [Console série et export des IQ](capture_rx_log.md)
+- [Périmètre de validation](validation-current.json)
+- [Origine des images de l'interface](images/README.md)
+- [Provenance et licences des dépendances](../third_party/README.md)
 
-本项目仅用于学习与协议研究。使用前须核对当地无线电法规及所需许可。
+Ce projet est destiné à l'apprentissage et à la recherche sur les protocoles. Vérifiez la réglementation radio applicable et les éventuelles autorisations avant toute utilisation.

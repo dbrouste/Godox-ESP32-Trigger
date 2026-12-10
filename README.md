@@ -1,43 +1,43 @@
 # Godox-S3-Trigger
 
-用一块触摸墨水屏 ESP32-S3 控制神牛闪光灯，支持单个 CH / ID 的连续引闪，以及扫描现场引闪信号后的多组合共同引闪。射频收发使用 ESP32-S3 内置硬件。
+Contrôlez des flashs Godox à l'aide d'un ESP32-S3 doté d'un écran e-paper tactile. Le projet prend en charge le déclenchement répété sur un couple canal (CH) / ID et le déclenchement successif de plusieurs couples découverts par analyse des signaux radio présents sur le terrain. L'émission et la réception radio utilisent le matériel intégré à l'ESP32-S3.
 
-当前版本 **v0.6.5**，固定 **ESP-IDF v5.5.5**，适配 Waveshare ESP32-S3-ePaper-1.54 的 200 × 200 触摸屏设备。
+Version actuelle : **v0.6.5**. Environnement imposé : **ESP-IDF v5.5.5**. Matériel cible : **Waveshare ESP32-S3-ePaper-1.54**, écran tactile 200 × 200 pixels.
 
-**本项目仅用于学习、协议研究与实验。使用者须遵守所在地无线电管理法规，确认频段、发射功率、杂散和设备使用条件，取得所需许可后开展实验。**
+**Ce projet est destiné uniquement à l'apprentissage, à la recherche sur les protocoles et à l'expérimentation. Il appartient à chaque utilisateur de respecter la réglementation radio locale, de vérifier les fréquences, la puissance, les émissions parasites et les conditions d'utilisation, et d'obtenir les autorisations requises avant tout essai.**
 
-![实际固件 UI，依次为主菜单、引闪控制、频道编辑、共同引闪、信号接收、运行计数](docs/images/overview.png)
+![Interface réelle du firmware : menu, contrôle du flash, édition du canal, déclenchement groupé, réception et compteur](docs/images/overview.png)
 
-图片由当前固件的 C 渲染函数和内嵌字体直接生成，各页面为原生 200 × 200 像素。参数、电量和扫描组合使用示例状态。复现方法见 [UI 图片说明](docs/images/README.md)。
+Les illustrations sont générées directement à partir des fonctions de rendu C et des polices embarquées du firmware, en résolution native 200 × 200 pixels. Les valeurs et les groupes détectés sont des exemples. Voir [la génération des images](docs/images/README.md).
 
-## 功能
+## Fonctionnalités
 
-| 功能 | 用途 |
+| Fonction | Description |
 | --- | --- |
-| [引闪控制](docs/user-guide.md#single) | 设置 CH、Group、ID、功率、次数、间隔，按 BOOT 执行有限次数群闪 |
-| [共同引闪](docs/user-guide.md#joint) | 解析现场引闪器的 CH / ID，按统一参数依次触发多个已存组合 |
-| [手动添加](docs/user-guide.md#manual) | 自定义多个 CH / ID，支持 OFF、去重及持久保存 |
-| [信号扫描](docs/user-guide.md#scan) | 自动轮转覆盖 CH1–32，识别 ID OFF / 1–99，最多保存 32 个组合 |
-| [触摸编辑](docs/user-guide.md#parameters) | 数字键盘与选项按钮，参数和组合保存到 NVS |
-| [波形缓存](docs/user-guide.md#preparation) | 参数变化后预先计算波形，显示当前准备操作与进度 |
-| [屏幕状态](docs/user-guide.md#display) | 局部刷新、执行计数、停止操作、电压估算电池百分比 |
-| [电源管理](docs/user-guide.md#power) | 功能页按 PWR 返回主菜单，主菜单再次按 PWR 清白屏休眠 |
-| [串口诊断](docs/user-guide.md#console) | 配置参数、查看状态、固定频道接收、导出 IQ 日志 |
+| [Contrôle du flash](docs/user-guide.md#single) | Régler CH, groupe, ID, puissance, nombre de déclenchements et intervalle ; lancer une séquence finie avec BOOT |
+| [Déclenchement groupé](docs/user-guide.md#joint) | Identifier les couples CH / ID des émetteurs présents et les déclencher successivement avec des réglages communs |
+| [Ajout manuel](docs/user-guide.md#manual) | Enregistrer plusieurs couples CH / ID, avec ID OFF, détection des doublons et sauvegarde persistante |
+| [Balayage des signaux](docs/user-guide.md#scan) | Explorer automatiquement CH1 à CH32, reconnaître ID OFF ou 1–99 et mémoriser jusqu'à 32 couples |
+| [Édition tactile](docs/user-guide.md#parameters) | Clavier numérique et boutons de sélection ; sauvegarde des paramètres dans la NVS |
+| [Cache des formes d'onde](docs/user-guide.md#preparation) | Préparer les formes d'onde après un changement de paramètres, avec progression affichée |
+| [État à l'écran](docs/user-guide.md#display) | Rafraîchissement partiel, compteur d'exécution, arrêt et pourcentage de batterie estimé à partir de la tension |
+| [Gestion de l'alimentation](docs/user-guide.md#power) | PWR revient au menu depuis une fonction ; au menu, PWR efface l'écran et met en veille |
+| [Diagnostic série](docs/user-guide.md#console) | Configurer, consulter l'état, recevoir sur un canal fixe et exporter les captures IQ |
 
-共同引闪使用单路射频依次发送各组合，组合间存在时间差。TEST 会触发相同 CH / ID 的灯，Group 选择功率配置对象，ALL 会给 A–E 分别设置功率。
+Le déclenchement groupé utilise une seule chaîne radio et envoie les commandes les unes après les autres : il existe donc un décalage temporel entre les couples. TEST déclenche les flashs ayant le même CH / ID. Le choix Group détermine à quel groupe la puissance est configurée ; ALL configure séparément les groupes A à E.
 
-## 硬件与验证范围
+## Matériel et validation
 
-- 已使用 Waveshare ESP32-S3-ePaper-1.54，200 × 200 墨水屏、FT6336 触摸、BOOT / PWR 按键。
-- 已核验 ESP32-S3-PICO-1，8MB Flash、8MB Octal PSRAM。默认 Flash DIO / 40MHz、PSRAM 40MHz、CPU 240MHz。
-- 用户已确认能触发 **Godox V850II**。其他 Godox X 灯具和引闪器需要分别实测。
-- 私有 PHY 集成强制使用 **ESP-IDF v5.5.5**。
+- Testé avec la **Waveshare ESP32-S3-ePaper-1.54** : écran e-paper 200 × 200, tactile FT6336 et boutons BOOT / PWR.
+- Configuration vérifiée : **ESP32-S3-PICO-1**, 8 Mo de Flash, 8 Mo de PSRAM Octal. Flash DIO à 40 MHz, PSRAM à 40 MHz et CPU à 240 MHz par défaut.
+- Un utilisateur a confirmé le déclenchement du **Godox V850II**. Les autres flashs et émetteurs Godox X doivent être testés individuellement.
+- L'intégration PHY privée impose **ESP-IDF v5.5.5**.
 
-32 个 CH 和两套频率表已通过离线回放。v0.6.3 真实空中自动扫描验证了 **CH14 / ID OFF**，一次 60 秒测试约 7 秒发现候选、10.6 秒完成确认，6595 次采样、0 次采样错误。其余频道、距离和干扰环境的实际延迟仍需验证。该空中接收记录来自 v0.6.3；新增手动组合与 PWR 导航通过主机测试，尚待实机验证。
+Les 32 canaux et deux tables de fréquences ont été vérifiés en rejeu hors ligne. En v0.6.3, un essai réel de balayage automatique a confirmé **CH14 / ID OFF** : sur une session de 60 secondes, un candidat a été trouvé après environ 7 secondes et confirmé à 10,6 secondes, avec 6 595 acquisitions et aucune erreur d'acquisition. Les délais réels sur les autres canaux, à d'autres distances ou en présence d'interférences restent à vérifier. Cette capture radio provient de la v0.6.3 ; l'ajout manuel et la navigation PWR ont été testés sur hôte, mais restent à vérifier sur le matériel.
 
-## 构建与刷入
+## Compilation et flashage
 
-安装并激活 [ESP-IDF v5.5.5](https://github.com/espressif/esp-idf/tree/v5.5.5) 开发环境，在项目目录执行。
+Installez et activez [ESP-IDF v5.5.5](https://github.com/espressif/esp-idf/tree/v5.5.5), puis exécutez depuis la racine du projet :
 
 ```sh
 idf.py set-target esp32s3
@@ -46,47 +46,47 @@ python tools/check_elf.py build/Godox-S3-Trigger.elf --waves components/godox_wa
 idf.py -p YOUR_PORT flash monitor
 ```
 
-将 `YOUR_PORT` 替换成已核实的设备端口，例如 Windows 的 `COM5` 或 Linux 的 `/dev/ttyACM0`。Windows 的 ESP-IDF PowerShell 也支持 `./tools/build.ps1`，会构建并检查 RF 内存保留区域。
+Remplacez `YOUR_PORT` par le port réellement détecté, par exemple `COM5` sous Windows ou `/dev/ttyACM0` sous Linux. Dans le PowerShell ESP-IDF de Windows, `./tools/build.ps1` compile également le projet et vérifie les zones mémoire réservées à la radio.
 
-工程包含构建必需的驱动、字形和波形资源。首次刷入应使用完整的 `flash` 命令写入分区表与应用。分区要求 8MB Flash，见 [partitions.csv](partitions.csv)。
+Tous les pilotes, glyphes et fichiers de formes d'onde nécessaires à la compilation sont inclus. Au premier flashage, utilisez la commande `flash` complète pour écrire la table des partitions et l'application. Une Flash de 8 Mo est requise (voir [partitions.csv](partitions.csv)).
 
-应用产物为 `build/Godox-S3-Trigger.bin`。`components/godox_waveform/waves/` 下的 `.bin` 是 I/Q 数据资源。
+Le firmware produit se trouve dans `build/Godox-S3-Trigger.bin`. Les `.bin` de `components/godox_waveform/waves/` sont des données I/Q.
 
-## 上手使用
+## Premiers pas
 
-每项功能的操作步骤及对应固件界面见 **[功能操作图解](docs/user-guide.md)**，包括全部参数编辑、接收、组合管理、共同引闪、准备进度、停止重播、电量、休眠与串口操作。
+Le [guide illustré](docs/user-guide.md) détaille les réglages, la réception, la gestion des couples, le déclenchement groupé, la préparation des formes d'onde, l'arrêt, la batterie, la veille et les commandes série.
 
-### 引闪控制
+### Déclenchement sur un canal
 
-1. 在灯具上设置 CH、Group、ID。旧灯具没有 ID 选项时使用 OFF。
-2. 主菜单进入「引闪控制」，触摸卡片修改参数，使控制器 CH / ID 与灯具匹配。
-3. 初次可用 CH08、Group A、ID OFF、1/128 功率、3 次、1000ms 间隔进行观察。
-4. 等待参数准备完成后按 **BOOT** 开始。运行中再次按 BOOT 或触摸底部停止。
+1. Configurez CH, Group et ID sur le flash. Pour un ancien modèle sans réglage d'ID, utilisez OFF.
+2. Depuis le menu principal, ouvrez « 引闪控制 » (contrôle du flash), puis touchez les paramètres pour faire correspondre CH / ID au flash.
+3. Pour un premier essai, utilisez par exemple CH08, groupe A, ID OFF, puissance 1/128, 3 déclenchements et un intervalle de 1 000 ms.
+4. Lorsque la préparation est terminée, appuyez sur **BOOT** pour démarrer. Pendant l'exécution, appuyez à nouveau sur BOOT ou touchez Arrêter en bas de l'écran.
 
-| 参数 | 范围 |
+| Paramètre | Valeurs |
 | --- | --- |
 | CH | 1–32 |
-| Group | ALL、A–E |
-| ID | OFF、1–99 |
-| 功率 | 1/128 至 1/1，整档 |
-| 次数 | 1–999 |
-| 间隔 | 1–60000ms |
+| Group | ALL, A–E |
+| ID | OFF, 1–99 |
+| Puissance | De 1/128 à 1/1 par valeurs entières de diaphragme |
+| Nombre | 1–999 |
+| Intervalle | 1–60 000 ms |
 
-间隔是软件请求的发送节拍。灯具回电、射频准备和多组合发送都会影响实际闪光时间，过短时可能显示「延迟」。设备没有灯端确认，屏幕计数表示已经下发的次数。
+L'intervalle correspond à la cadence demandée au logiciel. Le recyclage du flash, la préparation radio et l'envoi à plusieurs couples influencent la cadence réelle. Si celle-ci ne peut être respectée, l'écran peut afficher une indication de retard. Le système ne reçoit pas d'acquittement des flashs : le compteur mesure les commandes envoyées, et non les éclairs effectivement produits.
 
-### 共同引闪
+### Déclenchement groupé
 
-1. 已知 CH / ID 时，进入「共同引闪 → 已存 → 手动添加」，编辑并添加组合；可连续添加多个目标。
-2. 需要发现未知组合时，点击「接收信号」，按以下流程扫描。
-2. 依次让现场真实引闪器发送 TEST。接收持续到手动停止，最长 2 分钟。
-3. 确认的 CH / ID 组合会进入列表并保存。「已存」入口支持查看、翻页和清空。
-4. 返回共同引闪页面，设置统一功率、次数、间隔和功率配置组，按 **BOOT** 执行。
+1. Si les CH / ID sont connus, ouvrez « 共同引闪 » (déclenchement groupé), puis « 已存 » (couples enregistrés) et « 手动添加 » (ajout manuel). Ajoutez autant de couples que nécessaire.
+2. Si vous devez découvrir des couples inconnus, ouvrez « 接收信号 » (réception des signaux).
+3. Faites émettre TEST à chaque émetteur présent. La réception continue jusqu'à l'arrêt manuel, pendant au maximum deux minutes.
+4. Les couples CH / ID confirmés sont mémorisés. La section « 已存 » permet de les consulter, de parcourir les pages et de vider la liste.
+5. Revenez au déclenchement groupé, réglez la puissance, le nombre de cycles, l'intervalle et le groupe communs, puis appuyez sur **BOOT**.
 
-扫描需要捕获真实发出的信号，双采样率确认会等待重复信号。四缓冲 PSRAM 队列让采样和解析并行，快照及换频仍有接收空档。
+Le balayage nécessite de véritables émissions radio. La confirmation à deux fréquences d'échantillonnage attend des signaux répétés. La file de quatre tampons en PSRAM permet l'acquisition et le décodage en parallèle, mais les captures et les changements de fréquence créent encore des périodes sans réception.
 
-电池百分比根据电压估算。功能页按 PWR 停止任务并返回主菜单，在主菜单再次按 PWR 进入白屏休眠，随后按 PWR 唤醒。
+Le pourcentage de batterie est estimé à partir de la tension. Depuis une fonction, PWR arrête la tâche et retourne au menu principal. Depuis le menu, PWR blanchit l'écran et passe en veille ; PWR permet ensuite le réveil.
 
-## 串口与日志
+## Port série et journaux
 
 ```text
 status
@@ -102,34 +102,34 @@ stage
 stop
 ```
 
-`stage` 执行引闪控制配置，`stop` 停止任务。`scan` 自动扫描，`scan 14` 固定接收 CH14，`rx_dump` 导出保留的 IQ。旧诊断 `fire [gap_ms]` 固定 CH08 / ID OFF，发送两份 TEST；`dryrun [gap_ms]` 输出离线计划。
+`stage` exécute le programme de déclenchement ; `stop` l'arrête. `scan` lance le balayage automatique, `scan 14` reçoit uniquement sur CH14 et `rx_dump` exporte les IQ conservées. L'ancienne commande diagnostique `fire [gap_ms]` émet deux trames TEST sur CH08 / ID OFF ; `dryrun [gap_ms]` affiche le plan hors ligne.
 
-关闭其他串口监视器后，可将扫描过程和完整 IQ 直接保存到文件。
+Fermez les autres moniteurs série pour enregistrer directement le balayage et les IQ dans un fichier :
 
 ```powershell
 ./tools/capture_rx_log.ps1 -Port COM5 -Seconds 60
 ```
 
-跨平台可用 `python tools/capture_rx_log.py --port YOUR_PORT --seconds 60`，需要额外安装 `pyserial`。详见 [日志导出](docs/capture_rx_log.md)。
+La variante multiplateforme est `python tools/capture_rx_log.py --port YOUR_PORT --seconds 60` ; elle nécessite `pyserial`. Voir [l'exportation des journaux](docs/capture_rx_log.md).
 
-## 结构与开发
+## Structure et développement
 
-| 目录 | 内容 |
+| Répertoire | Contenu |
 | --- | --- |
-| `main/` | 启动与串口控制台 |
-| `components/` | 协议、波形、RF 收发、任务控制、触摸和屏幕渲染 |
-| `assets/` | 秋叶字体、Spleen 点阵字体及许可证 |
-| `third_party/` | 固定版本驱动、来源与许可 |
-| `tools/` | 构建检查、波形生成、实际 UI 配图生成和日志导出 |
-| `tests/` | 主机回归及真实 IQ 夹具 |
-| `docs/` | 当前说明和历史验证记录 |
+| `main/` | Démarrage et console série |
+| `components/` | Protocole, formes d'onde, émission/réception RF, tâches, tactile et écran |
+| `assets/` | Police QiuYe, fontes bitmap Spleen et licences |
+| `third_party/` | Pilotes figés, provenance et licences |
+| `tools/` | Compilation, génération des formes d'onde et des captures d'interface, export des journaux |
+| `tests/` | Tests sur hôte et captures IQ réelles |
+| `docs/` | Documentation actuelle et historique de validation |
 
-当前版本通过 116 项主机测试与 ESP-IDF v5.5.5 构建。可选上游研究源码缺失时，3 项对比测试会明确跳过。开发与图片复现方法见 [开发说明](docs/development.md)，验证范围见 [当前记录](docs/validation-current.json)。
+La version actuelle a réussi **116 tests sur hôte** et une compilation ESP-IDF v5.5.5 dans l'environnement de développement. Trois tests comparatifs sont ignorés lorsque les sources de recherche externes facultatives sont absentes. Voir [le guide de développement](docs/development.md) et [les résultats de validation](docs/validation-current.json).
 
-## 许可与致谢
+## Licence et remerciements
 
-项目代码采用 **GPL-3.0-or-later**，见 [LICENSE](LICENSE)。秋叶字体采用 SIL OFL 1.1，Spleen 采用 BSD-2-Clause，Waveshare EPD 数据表保留原 MIT 许可。
+Le code du projet est distribué sous **GPL-3.0-or-later** (voir [LICENSE](LICENSE)). La police QiuYe est sous SIL OFL 1.1, Spleen sous BSD-2-Clause et les tables EPD Waveshare conservent leur licence MIT d'origine.
 
-感谢 whstudio123/esp32-iq-tx、ESPARGOS/esp-sdr 以及 Godox 协议研究者。固定提交、修改范围和完整归属见 [第三方说明](third_party/README.md)。
+Remerciements à whstudio123/esp32-iq-tx, ESPARGOS/esp-sdr et aux chercheurs ayant documenté le protocole Godox. Les révisions, adaptations et attributions détaillées figurent dans [les mentions tierces](third_party/README.md).
 
-私有射频接口的发射功率、杂散和地区无线法规符合性需要在实际硬件上评估。Godox 与相关产品名称归各自权利人所有。
+La puissance d'émission, les rayonnements parasites et la conformité réglementaire du PHY radio privé doivent être vérifiés sur le matériel réel. Godox et les autres marques citées appartiennent à leurs titulaires respectifs.

@@ -1,102 +1,116 @@
-# 来源、固定版本与许可
+# Provenance, versions figées et licences
 
-当前发布基线为v0.6.5。下文按引入版本记录来源与修改历史。
-当前固件启用8MB PSRAM接收队列，CH14 / ID OFF已通过实机接收验证，详见根目录README。
+La version de référence actuelle est **v0.6.5**. Les sections ci-dessous présentent les dépendances par version d'intégration et retracent les modifications locales.
 
-## v0.6.0 候选检测与流水线参考
+Le firmware utilise désormais une file de réception en **PSRAM de 8 Mo**. La réception réelle sur **CH14 / ID OFF** a été validée, comme indiqué dans le README principal.
 
-[Ran-ying/esp32-godox-flash](https://github.com/Ran-ying/esp32-godox-flash)，固定提交
-`c05b3a99139216fc5a53d371445a7ecc348fe88a`，GPL-3.0-or-later。
-参考候选优先、双任务队列设计，接收频率变体表依据`main/dsp/channels.inc`。
-本地实现九段FFT检测、六频段轮转、IQ8队列及本地协议验证，适配ESP-IDF5.5.5。
-来源在`components/godox_protocol/godox_scan.c`标注，项目根目录GPL许可覆盖本地GPL组件。
+## v0.6.0 — Détection des candidats et pipeline de référence
 
-## v0.5.0 原生RX与本地频道切换
+[Ran-ying/esp32-godox-flash](https://github.com/Ran-ying/esp32-godox-flash), commit figé :
 
-RX突发采样参考 [ESPARGOS/esp-sdr](https://github.com/ESPARGOS/esp-sdr)，提交
-`9b61e7465bee6da15209c5c09308043d08c46a1d`，GPL-3.0-or-later。完整原始S3文件、许可和适配边界
-保存在 `esp-sdr-reference/`，参考文件不参与构建。本地只适配64KiB的16MS/s快照路径，
-不导入192KiB连续采样环；GFSK判频、Godox校验与组合管理为本地实现。
-原始RX验证与本项目v5.5.5的适配验证分开记录；本项目当前接收验证见 `docs/validation-current.json`。
+`c05b3a99139216fc5a53d371445a7ecc348fe88a` — **GPL-3.0-or-later**.
 
-本地IQ TX增加仅停止状态下修改频道的S3入口，下次PLAY仍经过原来的PHY准备与NCO清除，
-未改变RF窗口和SRAM地址；跨频道工作仍待实测。
+Ce projet a servi de référence pour la détection de candidats en priorité et l'architecture en file à deux tâches. Les variantes de fréquences de réception se fondent sur `main/dsp/channels.inc`.
 
-## v0.4.0 当前数字字形
+L'implémentation locale comprend une détection FFT sur neuf segments, un balayage de six bandes de fréquences, une file IQ8 et une validation locale du protocole, adaptés à **ESP-IDF v5.5.5**.
 
-[Spleen](https://github.com/fcambus/spleen)，固定提交 `5116f8eac7f65da2cfa169626ec43b5d041665fe`，
-Copyright (c) 2018–2026, Frederic Cambus，BSD-2-Clause。原生8×16、12×24、16×32 BDF与完整许可
-保存在 `assets/fonts/spleen/`。固件只嵌入ASCII子集，不缩放或重绘源点阵；源码BDF未修改。
-原提交信息保存在 `source.json`。数字、数据值使用Spleen，中文、描述英文及运行摘要使用下述秋叶16px。
+L'origine est indiquée dans `components/godox_protocol/godox_scan.c`. La licence GPL à la racine couvre les composants GPL locaux.
 
-## v0.3.0 引入的描述字体与电池
+## v0.5.0 — Réception native et sélection locale du canal
 
-描述字形使用用户提供的 `assets/QiuYeYuanTi-16.ttf`，内嵌版权为yzdnn、Keitarou Hiraki/Font Silo，
-SIL OFL 1.1。原字体不修改；嵌入的StageUI Bitmap子集保留许可于 `assets/QiuYeYuanTi-16.LICENSE.txt`。
-SHA256 `179b02c56ffc8683dab39a5e54fc5cc1613fb86e8e7b5f255cd674cda2ac03cc`。
-下方Noto来源仅为v0.2.0历史记录，不是当前字体生成依赖。
-电池ADC引脚、分压和估算端点按同一Waveshare提交的 V2/01_ADC_Test 与
-V2/11_FactoryProgram/port_adc.cpp 核对，采样/滤波/错误处理代码为本地实现。
+L'acquisition RX par rafales s'inspire de [ESPARGOS/esp-sdr](https://github.com/ESPARGOS/esp-sdr), commit :
 
-## v0.2.0 新增屏幕与字形
+`9b61e7465bee6da15209c5c09308043d08c46a1d` — **GPL-3.0-or-later**.
 
-- [Waveshare 触摸板示例](https://github.com/waveshareteam/ESP32-S3-ePaper-1.54)，研究提交
-  `aaf395c1bbd86f7c5b7a2f9f0401241ff5c44956`。引脚/电源极性/FT6336坐标寄存器来自
-  `02_Example/ESP-IDF/V2/13_FT6336_Test/main` 及 V2/11_FactoryProgram 的配置。
-  未把未声明许可的板卡包装类直接导入工程。
-- [Waveshare EPD_1in54_V2.c](https://github.com/waveshareteam/e-Paper/blob/master/RaspberryPi_JetsonNano/c/lib/e-Paper/EPD_1in54_V2.c)：
-  MIT式许可；完整原文件和许可保存在 `waveshare-epd/EPD_1in54_V2.c`，用于追踪LUT和寄存器序列。
-  `components/stage_ui/epd_lut.h` 为该文件数据表的提取；SPI/任务/超时管理为本地实现。
-- 中文字形：Noto Sans CJK SC Regular（StageUI Bitmap 栅格子集），SIL OFL 1.1。
-  许可与原版权见 `ui-font/OFL.txt`；不修改或依赖用户系统字体。
-  [原字体下载](https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf)，
-  SHA256 `2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`。
-  生成脚本 `tools/generate_ui_font.py`；C字形数据使用OFL许可，其他新增固件代码使用GPL-3.0-or-later。
-- TinyCC仅为本机主机测试工具，位于被忽略的 artifacts，不是固件或工程分发依赖。
+Le fichier S3 d'origine, sa licence et les limites des adaptations sont conservés dans `esp-sdr-reference/`. Il est fourni uniquement à titre de référence et **n'entre pas dans la compilation**.
 
-新运行时DSP为本地数学实现：`godox_dsp.c` / `dsp_tables.h`；长帧裁剪、门控和CH映射的验证边界见
-`docs/user-guide.md`。上游RF寄存器序列沿用本文件下方所列的固定版本。
+L'adaptation locale ne reprend que le chemin de captures de **64 Kio à 16 MS/s**, et non la mémoire circulaire continue de 192 Kio. La démodulation discriminante GFSK, les vérifications Godox et la gestion des couples ont été développées localement.
 
-## 实际编入固件的驱动
+Les validations du RX original et de l'adaptation locale à ESP-IDF v5.5.5 sont consignées séparément. Voir `docs/validation-current.json` pour les validations de réception du projet.
 
-[whstudio123/esp32-iq-tx](https://github.com/whstudio123/esp32-iq-tx)，固定提交
-`cf88cb6ab367c9db44d5af81d85923cfc883751e`，GPL-3.0-or-later。
-`esp32_iq_tx/` 保存其 S3 源码、公共 API、LICENSE、README、署名说明和来源映射。
-原作者署名与 SPDX 保留；本项目自写部分同样按 GPL-3.0-or-later 提供。
-ESP-IDF 和 Espressif 闭源 PHY 库由用户的 SDK 提供，保留各自条款。
+Une entrée S3 a été ajoutée à l'émission IQ locale pour permettre le changement de canal **uniquement à l'arrêt**. Au prochain PLAY, l'initialisation PHY et l'effacement du NCO d'origine sont conservés. Ni la fenêtre RF ni les adresses SRAM n'ont été modifiées. Les changements entre canaux restent à confirmer sur matériel réel.
 
-本地修改（2026-11-04）：
+## v0.4.0 — Police numérique actuelle
 
-- 增加 `iq_tx_deinit`，停止 RF 后释放 PHY、Wi-Fi 外设时钟、电源域，并清除 API 状态。
-- 修正 Wi-Fi 初始化中间失败的释放路径；失败后应用禁止再次发射，须重启。
-- 增加 S3 `iq_tx_play_bounded`：厂家 PHY/CW 准备在临界区外；从 PLAY 置位之前进入临界区，380 µs 后执行原 stop，记录含关闭开销的窗口。
-- 加入 esp_timer 依赖；寄存器地址、NCO 清除、DAC 配置及原启动/停止顺序保持上游实现。
-- 本地扩展只支持 S3；未导入 S31 源码。
+[Spleen](https://github.com/fcambus/spleen), commit figé :
 
-上游此版本 README 的 S3 测试 SDK 是 **v5.3.5**。本项目按用户要求固定 **v5.5.5**，
-编译/链接兼容和硬件兼容分开验收。新的窗口控制和重复 init/deinit 尚无实板证据。
+`5116f8eac7f65da2cfa169626ec43b5d041665fe`
 
-## 协议与离线参考
+Copyright (c) 2018–2026 Frederic Cambus — **BSD-2-Clause**.
 
-[mildsunrise/godox-flash-radio](https://github.com/mildsunrise/godox-flash-radio)，
-本地研究版本 `07849bb9796e7aeb12fca8404471f27211d983ca`。
-该提交未发现 LICENSE，也未发现 transmitter.py 中的许可声明；不推断其为 MIT 等许可证。
-`tools/godox_model.py` 根据所述协议和数学算法独立实现，低通系数由公式生成，未复制该源文件。
-本地只读研究 checkout `godox-flash-radio/` 已被 gitignore 排除，不作为本项目授权再分发的源文件。
-自动测试会导入它截取帧和基带输出，做逐字节比对。新机器可自行获取用于研究：
+Les fichiers BDF d'origine en **8×16, 12×24 et 16×32**, ainsi que leur licence complète, se trouvent dans `assets/fonts/spleen/`. Le firmware ne contient que le sous-ensemble ASCII requis. Les matrices de pixels ne sont ni redimensionnées ni redessinées ; les BDF d'origine restent inchangés.
+
+Les informations sur le commit sont conservées dans `source.json`. Spleen sert aux chiffres et aux valeurs. La police QiuYe 16 pixels, décrite ci-dessous, sert aux caractères chinois, aux descriptions anglaises et aux résumés d'exécution.
+
+## v0.3.0 — Police de description et batterie
+
+Les glyphes descriptifs proviennent de `assets/QiuYeYuanTi-16.ttf`, fourni par l'utilisateur. Attributions intégrées : **yzdnn**, **Keitarou Hiraki / Font Silo**. Licence : **SIL OFL 1.1**.
+
+Le fichier original n'a pas été modifié. Le sous-ensemble bitmap embarqué dans StageUI conserve sa licence dans `assets/QiuYeYuanTi-16.LICENSE.txt`.
+
+SHA256 : `179b02c56ffc8683dab39a5e54fc5cc1613fb86e8e7b5f255cd674cda2ac03cc`.
+
+La mention de Noto dans la section v0.2.0 est uniquement historique : Noto n'est plus une dépendance de génération de la police actuelle.
+
+La broche ADC de batterie, le pont diviseur et les points de référence de l'estimation ont été comparés aux exemples **V2/01_ADC_Test** et **V2/11_FactoryProgram/port_adc.cpp** du même commit Waveshare. L'acquisition, le filtrage et la gestion des erreurs sont développés localement.
+
+## v0.2.0 — Écran et glyphes ajoutés
+
+- [Exemples de la carte tactile Waveshare](https://github.com/waveshareteam/ESP32-S3-ePaper-1.54), commit étudié `aaf395c1bbd86f7c5b7a2f9f0401241ff5c44956`. Les broches, la polarité d'alimentation et les registres de coordonnées du FT6336 proviennent de `02_Example/ESP-IDF/V2/13_FT6336_Test/main` et de la configuration V2/11_FactoryProgram. Les classes de la carte sans licence explicite n'ont **pas** été importées directement.
+- [Waveshare EPD_1in54_V2.c](https://github.com/waveshareteam/e-Paper/blob/master/RaspberryPi_JetsonNano/c/lib/e-Paper/EPD_1in54_V2.c) : licence de type MIT. Le fichier d'origine intégral, avec sa licence, se trouve dans `waveshare-epd/EPD_1in54_V2.c`, pour tracer les tables LUT et les séquences de registres. `components/stage_ui/epd_lut.h` contient les tables extraites. SPI, les tâches et les délais d'attente sont gérés localement.
+- Glyphes chinois : **Noto Sans CJK SC Regular**, sous-ensemble rasterisé StageUI Bitmap, **SIL OFL 1.1**. Licence et copyrights dans `ui-font/OFL.txt` ; aucune modification ou dépendance aux polices du système utilisateur. [Police source](https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf), SHA256 `2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`. Script de génération : `tools/generate_ui_font.py`. Les données des glyphes C sont soumises à l'OFL ; le nouveau code firmware, à la GPL-3.0-or-later.
+- **TinyCC** sert uniquement aux tests locaux sur hôte. Il se trouve dans `artifacts`, ignoré par Git, et n'est pas une dépendance distribuée avec le firmware.
+
+Le DSP exécuté actuellement est une implémentation mathématique locale : `godox_dsp.c` et `dsp_tables.h`. Le périmètre de validation du découpage des longues trames, du fenêtrage/gating et de la correspondance CH figure dans `docs/user-guide.md`. Les séquences de registres RF en amont proviennent des versions figées précisées ci-dessous.
+
+## Pilote effectivement intégré au firmware
+
+[whstudio123/esp32-iq-tx](https://github.com/whstudio123/esp32-iq-tx), commit figé :
+
+`cf88cb6ab367c9db44d5af81d85923cfc883751e` — **GPL-3.0-or-later**.
+
+`esp32_iq_tx/` conserve le code S3, l'API publique, la licence, le README, les attributions et le suivi de provenance de cette version.
+
+Les attributions d'origine et les identifiants SPDX ont été préservés. Les parties rédigées localement sont elles aussi placées sous GPL-3.0-or-later.
+
+ESP-IDF et les bibliothèques PHY propriétaires d'Espressif sont fournis par le SDK installé par l'utilisateur et conservent leurs propres conditions.
+
+**Modifications locales (4 novembre 2026) :**
+
+- Ajout de `iq_tx_deinit` pour libérer, après arrêt RF, le PHY, les horloges des périphériques Wi-Fi et le domaine d'alimentation, puis remettre à zéro l'état de l'API.
+- Correction du nettoyage lors d'un échec intermédiaire de l'initialisation Wi-Fi ; après un tel échec, l'application interdit toute nouvelle émission jusqu'au redémarrage.
+- Ajout de `iq_tx_play_bounded` pour S3 : préparation PHY/CW du constructeur en dehors de la section critique ; entrée en section critique juste avant l'activation de PLAY, puis appel de l'arrêt d'origine après **380 µs**, avec mesure d'une fenêtre incluant le coût de désactivation.
+- Ajout de la dépendance `esp_timer`. Les adresses des registres, la remise à zéro du NCO, la configuration du DAC et les séquences de démarrage/arrêt d'origine ont été conservées.
+- L'extension locale ne prend en charge que le **S3** ; le code S31 n'a pas été intégré.
+
+Le README de cette version amont utilisait **ESP-IDF v5.3.5** pour ses tests S3. À la demande de l'utilisateur, ce projet est figé sur **v5.5.5**. La compatibilité compilation/édition de liens et la compatibilité matérielle sont validées séparément. La nouvelle gestion des fenêtres et les cycles répétés init/deinit n'ont pas encore été confirmés sur une carte réelle.
+
+## Protocole et références hors ligne
+
+[mildsunrise/godox-flash-radio](https://github.com/mildsunrise/godox-flash-radio), révision de recherche locale :
+
+`07849bb9796e7aeb12fca8404471f27211d983ca`.
+
+Aucun fichier LICENSE ni déclaration de licence dans `transmitter.py` n'a été trouvé pour ce commit. **Il ne faut donc pas présumer d'une licence MIT ou d'une autre autorisation de redistribution.**
+
+`tools/godox_model.py` implémente indépendamment le protocole décrit et les algorithmes mathématiques ; les coefficients de filtrage passe-bas sont calculés par formule, sans copier le fichier source.
+
+Le dépôt local de recherche en lecture seule `godox-flash-radio/` est exclu par `.gitignore` et n'est pas redistribué comme code autorisé dans ce projet.
+
+Les tests automatiques peuvent importer cette copie pour comparer, octet par octet, les trames et les signaux en bande de base. Pour reproduire cette étude sur une nouvelle machine :
 
 ```powershell
 git clone https://github.com/mildsunrise/godox-flash-radio.git third_party/godox-flash-radio
 git -C third_party/godox-flash-radio checkout 07849bb9796e7aeb12fca8404471f27211d983ca
 ```
 
-未获取时三项参考对比测试明确显示 skipped；其余自包含测试仍运行。
-发布参考源文件前应向作者核实许可。
+En l'absence de cette copie, **trois tests de comparaison** sont signalés `skipped`. Les autres tests autonomes restent exécutables.
 
-交叉阅读（没有导入代码）：
+Avant de republier les sources de référence, vérifiez les conditions de licence auprès de leur auteur.
 
-- [Martin Sivák 的 Godox X 接收器分析](https://marsik.codeberg.page/godox-olympus-protocol-article/)
-- [antono / bitDealer 的 X1T 空中帧记录](https://gist.github.com/antono/5fe6c459fea414dedf1aa4981794ec3e)
+**Lectures complémentaires (sans importation de code) :**
 
-旧 X1T gist 中的频道与位极性描述不能直接替代当前所用的 CH08 实测参考；本项目按 mildsunrise 的
-CH08=2424.5 MHz、负偏移表示 1、81 位短帧实现，不混用 nRF24 的字节取反规则。
+- [Analyse du récepteur Godox X par Martin Sivák](https://marsik.codeberg.page/godox-olympus-protocol-article/)
+- [Captures de trames radio X1T par antono / bitDealer](https://gist.github.com/antono/5fe6c459fea414dedf1aa4981794ec3e)
+
+Les descriptions des canaux et de la polarité des bits dans l'ancien gist X1T ne doivent pas remplacer directement la référence CH08 utilisée ici. L'implémentation suit la référence mildsunrise : **CH08 = 2424,5 MHz**, déviation négative pour représenter **1**, et trame courte de **81 bits**. Les règles d'inversion d'octets du nRF24 ne sont pas mélangées à ce protocole.

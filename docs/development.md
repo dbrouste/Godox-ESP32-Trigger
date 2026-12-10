@@ -1,67 +1,65 @@
-# 开发与发布
+# Développement et publication
 
-## 开发环境
+## Environnement de développement
 
-固件固定使用 ESP-IDF v5.5.5。激活该版本环境后，按根目录 README 构建。
-开发容器固定到同版本镜像。容器内可编译固件，射频与墨水屏操作需要真实硬件。
-编辑器中的 SDK 路径和设备端口由开发者本地配置。
+Le firmware utilise exclusivement **ESP-IDF v5.5.5**. Activez cet environnement, puis compilez selon le README principal.
 
-工具依赖使用普通 Python 环境安装。
+Le conteneur de développement est basé sur une image de la même version. Il peut compiler le firmware ; la radio et l'écran e-paper nécessitent le matériel réel.
+
+Les chemins du SDK et le port de l'appareil sont configurés localement par le développeur. Installez les dépendances des outils dans un environnement Python standard :
 
 ```sh
 python -m pip install -r tools/requirements.txt
 ```
 
-固件构建使用已经提交的字形和波形资源。重新生成这些资源与运行测试时才需要 Python 工具依赖。
+La compilation utilise les polices et formes d'onde déjà présentes dans le dépôt. Les dépendances Python supplémentaires ne sont nécessaires que pour les régénérer ou exécuter les tests.
 
-## 测试
+## Tests
 
-Windows 主机回归使用 PowerShell、原生 Windows TinyCC、Python 和上述依赖。
-从 [TinyCC 项目](https://bellard.org/tcc/) 获取 Windows 编译器，解压后传入可执行文件路径。
+Les tests sur hôte Windows utilisent PowerShell, TinyCC natif pour Windows, Python et les dépendances ci-dessus. Téléchargez le compilateur Windows depuis [le projet TinyCC](https://bellard.org/tcc/), extrayez-le et indiquez le chemin de l'exécutable :
 
 ```powershell
 ./tools/test_stage_host.ps1 -Compiler C:/tools/tcc/tcc.exe
 ```
 
-脚本会编译真实 C 协议、DSP、UI、缓存与接收队列代码，在 `artifacts/` 写入主机 DLL，
-然后运行 Python 回归。Win32 队列模型使用 Windows API，因此完整主机套件在 Windows 执行。
-116 项是 v0.6.5 开发环境的记录，可选研究 checkout 未取得时，相应对比测试会显示 skipped。
+Ce script compile le véritable code C du protocole, du DSP, de l'interface, des caches et des files de réception. Il génère une DLL dans `artifacts/`, puis exécute les tests de régression Python. Le modèle de file Win32 utilise l'API Windows ; la suite complète doit donc être exécutée sous Windows.
 
-自包含波形验证和 UI 图片复现可分别执行。
+Le total de **116 tests** correspond à l'environnement de développement v0.6.5. Si le dépôt de recherche externe facultatif n'a pas été récupéré, les tests comparatifs correspondants sont signalés `skipped`.
+
+Vous pouvez vérifier les formes d'onde intégrées et la reproductibilité des images de l'interface :
 
 ```sh
 python tools/verify_waveform.py
 python tools/render_ui.py --check
 ```
 
-实际 UI 渲染工具支持原生 GCC、Clang、TinyCC。图像生成说明见 [images/README.md](images/README.md)。
-SDK 编译后还需执行 README 中的 ELF 检查，以确认射频 SRAM 保留与嵌入波形。
+L'outil de rendu utilise un compilateur C natif (GCC, Clang ou TinyCC). Voir [les instructions de génération des images](images/README.md).
 
-## 目录与生成文件
+Après la compilation ESP-IDF, exécutez également la vérification ELF du README pour vérifier la réservation de SRAM radio et l'intégration des formes d'onde.
 
-- `sdkconfig.defaults` 提供共享配置，`sdkconfig` 由 ESP-IDF 本地生成。
-- `build/`、`artifacts/`、日志、Python 缓存及本地研究 checkout 由 Git 忽略。
-- 波形 `.bin` 和 `tests/fixtures/*.bin` 属于必需资源，必须进入仓库。
-- 根目录旧构建日志整理到本地 `artifacts/build-logs/`。
-- README 配图使用当前 C 渲染，历史浏览器原型保留在本地。
-- 历史验证文件保留开发时的路径与设备信息，用于解释验证来源。它们引用的本地 `artifacts/` 原始日志和旧二进制未纳入源码发布。
+## Répertoires et fichiers générés
 
-## 发布到 GitHub
+- `sdkconfig.defaults` contient la configuration commune ; `sdkconfig` est généré localement par ESP-IDF.
+- `build/`, `artifacts/`, les journaux, les caches Python et les copies de recherche locales sont ignorés par Git.
+- Les formes d'onde `.bin` et `tests/fixtures/*.bin` sont des ressources indispensables et doivent être versionnées.
+- Les anciens journaux de compilation à la racine ont été déplacés localement vers `artifacts/build-logs/`.
+- Les images du README proviennent du rendu C actuel ; l'ancien prototype navigateur est conservé localement.
+- Les anciennes validations conservent les chemins et informations de matériel d'origine pour assurer leur traçabilité. Les journaux bruts `artifacts/` et anciens binaires auxquels elles font référence ne sont pas inclus dans la publication.
 
-1. 从干净源码执行构建、ELF 检查、主机测试和 UI 图片一致性检查。
-2. 提交源码、默认配置、必要资源、图片和第三方许可证。
-3. 核对 `CMakeLists.txt` 版本与 README 验证范围。
-4. 在自己的 GitHub 仓库创建发布版本。二进制附件应包含应用、bootloader、分区表、对应源码版本和 SHA256。
-5. 使用 ESP-IDF 构建生成的刷写地址和参数。波形资源单独留在源码中。
+## Publication sur GitHub
 
-可用以下命令根据 Git 忽略规则生成源码压缩包，适用于首次初始化仓库前或已有仓库。
+1. Depuis une copie propre des sources, exécutez la compilation, le contrôle ELF, les tests sur hôte et le contrôle de conformité des images.
+2. Versionnez les sources, la configuration par défaut, les ressources requises, les illustrations et les licences tierces.
+3. Vérifiez la cohérence entre la version de `CMakeLists.txt` et le périmètre de validation décrit dans le README.
+4. Créez une version publiée (*release*) sur votre dépôt GitHub. Les pièces jointes binaires doivent inclure l'application, le chargeur de démarrage, la table des partitions, la version des sources et les empreintes SHA256.
+5. Utilisez les adresses de flashage et paramètres issus de la compilation ESP-IDF. Les formes d'onde restent séparées dans les sources.
+
+Pour créer une archive de code source respectant les exclusions Git, même avant l'initialisation d'un dépôt :
 
 ```sh
 python tools/package_source.py
 ```
 
-输出到 `artifacts/Godox-S3-Trigger-v<版本>-source.zip`。工具使用临时 Git 元数据核对文件范围，
-检查波形、采样夹具、字体和许可证是否进入归档。生成后建议解压到干净目录重新构建。
+L'archive est créée sous `artifacts/Godox-S3-Trigger-v<version>-source.zip`. L'outil vérifie les fichiers à l'aide de métadonnées Git temporaires et s'assure que les formes d'onde, captures d'essai, polices et licences sont présentes. Il est conseillé d'extraire ensuite l'archive dans un dossier propre et de recompiler.
 
-项目自身采用 GPL-3.0-or-later。字体、第三方驱动与 EPD 数据表保留各自授权和署名。
-SDK 与闭源 PHY 由用户安装的 ESP-IDF 提供，来源及范围见 [第三方说明](../third_party/README.md)。
+Le projet est sous **GPL-3.0-or-later**. Les polices, pilotes tiers et tables EPD conservent leurs licences et attributions propres. Le SDK et le PHY propriétaire sont fournis par l'installation ESP-IDF de l'utilisateur ; voir [les mentions tierces](../third_party/README.md).
