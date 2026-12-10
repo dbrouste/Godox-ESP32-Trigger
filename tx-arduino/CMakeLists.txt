@@ -1,9 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
-set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../third_party/esp32_iq_tx/firmware")
-set(COMPONENTS main)
+set(EXTRA_COMPONENT_DIRS
+    "${CMAKE_CURRENT_LIST_DIR}/components"
+    "${CMAKE_CURRENT_LIST_DIR}/../third_party/esp32_iq_tx/firmware")
 add_compile_definitions(ARDUINO_USB_CDC_ON_BOOT=1 ARDUINO_USB_MODE=1)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(Godox-C3-TX-Arduino)
+idf_build_set_property(BUILD_DIR "${CMAKE_BINARY_DIR}")
 if(NOT IDF_TARGET STREQUAL "esp32c3")
     message(FATAL_ERROR "TX Arduino requires ESP32-C3")
 endif()
