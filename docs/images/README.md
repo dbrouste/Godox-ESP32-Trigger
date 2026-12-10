@@ -35,3 +35,7 @@ python tools/render_ui.py --check
 Compilateurs pris en charge : `cc`, GCC, Clang et TinyCC. Utilisez `--compiler PATH` pour indiquer un exécutable particulier.
 
 Lorsque l'interface change, régénérez les images depuis le firmware. Le README principal utilise `overview.png`.
+
+## Photo du prototype C3
+
+`godox-c3-hotshoe-test.jpg` est une photo fournie par l'utilisateur du projet Sakura2222, montrant le prototype ESP32-C3 SuperMini monté sur la griffe d'un Sony ZV-E10. Elle a été réduite proportionnellement et compressée.

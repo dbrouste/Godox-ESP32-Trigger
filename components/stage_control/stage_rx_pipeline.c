@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "stage_rx_pipeline.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_task_wdt.h"
@@ -96,8 +99,13 @@ static void producer(void *arg) {
     vTaskDelete(NULL);
 }
 static void free_pipeline(stage_rx_pipeline_t *p) {
-    for (unsigned i = 0; i < SLOTS; i++)
+    for (unsigned i = 0; i < SLOTS; i++) {
+#if defined(ESP_PLATFORM) && CONFIG_IDF_TARGET_ESP32C3
+        if (p->sample[i].iq == (int8_t *)0x3fca0000u)
+            continue;
+#endif
         free(p->sample[i].iq);
+    }
     if (p->free)
         vQueueDelete(p->free);
     if (p->full)
@@ -118,6 +126,14 @@ esp_err_t stage_rx_open(unsigned fixed, int64_t deadline, stage_rx_pipeline_t **
     atomic_init(&p->focus, 0);
     p->fixed = fixed;
     p->deadline = deadline;
+#if defined(ESP_PLATFORM) && CONFIG_IDF_TARGET_ESP32C3
+    /* Single-slot pipeline: producer waits for recycle before next RF capture,
+     * so lower Bank 1 (0x3fca0000..0x3fca7dff) is 100% CPU-owned during decode. */
+    bool external = false;
+    p->sample[0].iq = (int8_t *)0x3fca0000u;
+    p->sample[0].index = 0;
+    p->count = 1;
+#else
     p->sample[0].iq = heap_caps_malloc(WORDS * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     bool external = p->sample[0].iq != NULL;
     unsigned limit = external ? SLOTS : 2;
@@ -131,6 +147,7 @@ esp_err_t stage_rx_open(unsigned fixed, int64_t deadline, stage_rx_pipeline_t **
         p->sample[i].index = i;
         p->count++;
     }
+#endif
     if (!p->count) {
         free_pipeline(p);
         return ESP_ERR_NO_MEM;

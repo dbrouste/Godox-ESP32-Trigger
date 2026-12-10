@@ -4,6 +4,7 @@
  * shares the existing TX-reserved 64KiB aperture, never owns it concurrently.
  */
 #include "rf_receiver.h"
+#include "sdkconfig.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -17,8 +18,27 @@ static unsigned channel;
 static int64_t prepared_at;
 static rf_rx_metrics_t metrics;
 rf_rx_metrics_t rf_receiver_metrics(void) { return metrics; }
+__attribute__((weak)) void rf_arbiter_acquire(void);
+__attribute__((weak)) void rf_arbiter_release(void);
+
 #define RX_CTRL 0x60033d5cu
+#if CONFIG_IDF_TARGET_ESP32C3
+#define RF_SRAM_BASE 0x3fcb0000u
+#define OWNER 0x600c1020u
+static inline void rf_rx_fence(void) { __asm__ volatile("fence iorw, iorw" ::: "memory"); }
+static inline void rf_rx_grant_sram(uint32_t owner) {
+    uint32_t v = (owner & ~15u) | 2u;
+    REG_WRITE(OWNER, v);
+    REG_WRITE(OWNER, v | 8u);
+}
+static inline void rf_rx_restore_sram(uint32_t owner) { REG_WRITE(OWNER, owner & ~15u); }
+#else
+#define RF_SRAM_BASE 0x3fcd0000u
 #define OWNER 0x600c101cu
+static inline void rf_rx_fence(void) { __asm__ volatile("memw" ::: "memory"); }
+static inline void rf_rx_grant_sram(uint32_t owner) { REG_WRITE(OWNER, (owner & ~15u) | 4u); }
+static inline void rf_rx_restore_sram(uint32_t owner) { REG_WRITE(OWNER, owner); }
+#endif
 #define WORDS 16128u
 esp_err_t rf_receiver_release(void) {
     if (!active)
@@ -29,19 +49,26 @@ esp_err_t rf_receiver_release(void) {
     active = false;
     channel = 0;
     prepared_at = 0;
+    if (rf_arbiter_release)
+        rf_arbiter_release();
     return e != ESP_OK ? e : s != ESP_OK ? s : d;
 }
 esp_err_t rf_receiver_init(void) {
     if (active)
         return ESP_ERR_INVALID_STATE;
+    if (rf_arbiter_acquire)
+        rf_arbiter_acquire();
     wifi_init_config_t c = WIFI_INIT_CONFIG_DEFAULT();
     c.nvs_enable = false;
     c.static_rx_buf_num = 4;
     c.dynamic_rx_buf_num = 8;
     c.dynamic_tx_buf_num = 8;
     esp_err_t e = esp_wifi_init(&c);
-    if (e != ESP_OK)
+    if (e != ESP_OK) {
+        if (rf_arbiter_release)
+            rf_arbiter_release();
         return e;
+    }
     active = true;
     if ((e = esp_wifi_set_storage(WIFI_STORAGE_RAM)) != ESP_OK ||
         (e = esp_wifi_set_mode(WIFI_MODE_NULL)) != ESP_OK || (e = esp_wifi_start()) != ESP_OK ||
@@ -72,13 +99,13 @@ static esp_err_t capture(unsigned wifi, const uint32_t **samples, size_t *count,
         channel = wifi;
         prepared_at = esp_timer_get_time();
     }
-    volatile uint32_t *ram = (volatile uint32_t *)0x3fcd0000u;
+    volatile uint32_t *ram = (volatile uint32_t *)RF_SRAM_BASE;
     for (unsigned i = packed ? WORDS - 16 : 0; i < WORDS; i++)
         ram[i] = 0xa5a0055a;
     uint32_t owner = REG_READ(OWNER);
     REG_WRITE(RX_CTRL, 0);
     REG_WRITE(0x60033d90, 0x000c2040);
-    REG_WRITE(OWNER, (owner & ~15u) | 4u);
+    rf_rx_grant_sram(owner);
     uint32_t ctrl = 0x80000000u | (rate == 40000000 ? (1u << 15) : (1u << 16)) | WORDS;
     REG_WRITE(RX_CTRL, ctrl);
     REG_WRITE(RX_CTRL, ctrl | (1u << 19));
@@ -89,8 +116,8 @@ static esp_err_t capture(unsigned wifi, const uint32_t **samples, size_t *count,
     bool done = (REG_READ(RX_CTRL) & (1u << 18)) != 0;
     metrics.elapsed_us = esp_timer_get_time() - begin;
     REG_WRITE(RX_CTRL, 0);
-    REG_WRITE(OWNER, owner);
-    __asm__ volatile("memw" ::: "memory");
+    rf_rx_restore_sram(owner);
+    rf_rx_fence();
     if (!done) {
         channel = 0;
         return ESP_ERR_TIMEOUT;
@@ -120,10 +147,10 @@ static esp_err_t capture(unsigned wifi, const uint32_t **samples, size_t *count,
         if (iv >= 500 || iv <= -500 || qv >= 500 || qv <= -500)
             clips++;
     }
-    metrics.dc_i = si / WORDS;
-    metrics.dc_q = sq / WORDS;
-    int64_t variance =
-        power / WORDS - (int64_t)metrics.dc_i * metrics.dc_i - (int64_t)metrics.dc_q * metrics.dc_q;
+    metrics.dc_i = si / (int32_t)WORDS;
+    metrics.dc_q = sq / (int32_t)WORDS;
+    int64_t variance = (int64_t)(power / WORDS) - (int64_t)metrics.dc_i * metrics.dc_i -
+                       (int64_t)metrics.dc_q * metrics.dc_q;
     metrics.variance = variance > 0 ? variance : 0;
     metrics.peak = peak;
     metrics.clipped = clips;

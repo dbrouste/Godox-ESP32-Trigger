@@ -1,5 +1,7 @@
 # Provenance, versions figées et licences
 
+La variante C3, le support X-Sync et la console Web proviennent de [Sakura2222/Godox-C3-IT30PRO](https://github.com/Sakura2222/Godox-C3-IT30PRO), commit `b29c26d9731b3a0fa56f29c175e646f59dd8944e`, sous GPL-3.0-or-later. L'historique Git conserve les auteurs et leurs commits. Les validations historiques ci-dessous concernent principalement la cible S3.
+
 La version de référence actuelle est **v0.6.5**. Les sections ci-dessous présentent les dépendances par version d'intégration et retracent les modifications locales.
 
 Le firmware utilise désormais une file de réception en **PSRAM de 8 Mo**. La réception réelle sur **CH14 / ID OFF** a été validée, comme indiqué dans le README principal.

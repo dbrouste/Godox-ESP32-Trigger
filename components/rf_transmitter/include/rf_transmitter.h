@@ -21,3 +21,4 @@ void rf_transmitter_request_stop(void);
 void rf_transmitter_clear_stop(void);
 bool rf_transmitter_cancelled(void);
 rf_state_t rf_transmitter_state(void);
+esp_err_t rf_transmitter_self_check(void);

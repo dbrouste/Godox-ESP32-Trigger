@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "stage_view.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if !defined(ESP_PLATFORM) || CONFIG_STAGE_UI_ENABLED
 #include "stage_layout.h"
 #include "ui_font.h"
 #include <stdio.h>
@@ -427,3 +431,9 @@ void stage_view_render(const stage_ui_t *s, uint8_t frame[STAGE_FRAME_BYTES]) {
         }
     }
 }
+#else
+void stage_view_render(const stage_ui_t *s, uint8_t frame[STAGE_FRAME_BYTES]) {
+    (void)s;
+    (void)frame;
+}
+#endif

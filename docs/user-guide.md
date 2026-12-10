@@ -1,6 +1,6 @@
 # Guide utilisateur illustré
 
-Ce guide concerne la **v0.6.5**. Toutes les illustrations proviennent des fonctions de rendu C et des polices intégrées au firmware, en résolution native **200 × 200 pixels**. Les valeurs de batterie, les paramètres, les compteurs et les couples détectés sont des exemples. Après chaque action tactile sur l'écran e-paper, attendez la fin du rafraîchissement avant de continuer.
+Ce guide concerne principalement l'interface e-paper S3 de la **v0.6.5**. Pour la version C3 sans écran, voir [les instructions du README](../README.md#variante-esp32-c3-supermini). Toutes les illustrations proviennent des fonctions de rendu C et des polices intégrées au firmware, en résolution native **200 × 200 pixels**. Les valeurs de batterie, les paramètres, les compteurs et les couples détectés sont des exemples. Après chaque action tactile sur l'écran e-paper, attendez la fin du rafraîchissement avant de continuer.
 
 - Menu principal et retour : [navigation](#navigation)
 - Déclenchement sur un CH / ID : [contrôle du flash](#single)

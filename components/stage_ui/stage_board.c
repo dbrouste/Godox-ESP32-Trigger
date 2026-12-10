@@ -4,6 +4,7 @@
  * UI/task implementation is local. Battery ADC follows the official V2 ADC1/CH3, x2 divider.
  */
 #include "stage_board.h"
+#if CONFIG_STAGE_UI_ENABLED
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/rtc_io.h"
@@ -371,3 +372,6 @@ esp_err_t stage_board_start(void) {
                   "SDA47 SCL48 RST7; BOOT0");
     return ESP_OK;
 }
+#else
+esp_err_t stage_board_start(void) { return ESP_OK; }
+#endif

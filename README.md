@@ -1,14 +1,47 @@
-# Godox-S3-Trigger
+# Godox-ESP32-Trigger — ESP32-C3 / ESP32-S3
 
 Contrôlez des flashs Godox à l'aide d'un ESP32-S3 doté d'un écran e-paper tactile. Le projet prend en charge le déclenchement répété sur un couple canal (CH) / ID et le déclenchement successif de plusieurs couples découverts par analyse des signaux radio présents sur le terrain. L'émission et la réception radio utilisent le matériel intégré à l'ESP32-S3.
 
-Version actuelle : **v0.6.5**. Environnement imposé : **ESP-IDF v5.5.5**. Matériel cible : **Waveshare ESP32-S3-ePaper-1.54**, écran tactile 200 × 200 pixels.
+Version S3 de référence : **v0.6.5**. Environnement imposé : **ESP-IDF v5.5.5**. Matériel cible : **Waveshare ESP32-S3-ePaper-1.54**, écran tactile 200 × 200 pixels.
 
 **Ce projet est destiné uniquement à l'apprentissage, à la recherche sur les protocoles et à l'expérimentation. Il appartient à chaque utilisateur de respecter la réglementation radio locale, de vérifier les fréquences, la puissance, les émissions parasites et les conditions d'utilisation, et d'obtenir les autorisations requises avant tout essai.**
 
 ![Interface réelle du firmware : menu, contrôle du flash, édition du canal, déclenchement groupé, réception et compteur](docs/images/overview.png)
 
 Les illustrations sont générées directement à partir des fonctions de rendu C et des polices embarquées du firmware, en résolution native 200 × 200 pixels. Les valeurs et les groupes détectés sont des exemples. Voir [la génération des images](docs/images/README.md).
+
+## Variante ESP32-C3 SuperMini
+
+Cette branche intègre [Sakura2222/Godox-C3-IT30PRO](https://github.com/Sakura2222/Godox-C3-IT30PRO), révision `b29c26d9731b3a0fa56f29c175e646f59dd8944e`, tout en conservant la cible S3 d'origine. Le C3 utilise sa radio 2,4 GHz interne en I/Q, sans CC2500 externe, avec 4 Mo de Flash et sans PSRAM.
+
+![Prototype C3 sur Sony ZV-E10](docs/images/godox-c3-hotshoe-test.jpg)
+
+- Synchronisation mécanique X-Sync : GPIO4 relié au contact central et GND à la masse de la griffe, avec pull-up et interruption sur front descendant. Vérifier les niveaux électriques avant raccordement.
+- Maintien en état prêt par PREPARE toutes les 950 ms ; formes d'onde précalculées. L'auteur annonce 3,45 ms pour le premier paquet, 6,01 ms pour trois paquets et un essai réussi au 1/160 s sur Sony ZV-E10. Ces mesures restent à reproduire sur notre matériel.
+- BOOT (GPIO9) : appui court pour alterner veille X-Sync et configuration BLE/Web ; appui long (≥ 0,55 s) pour un TEST. LED GPIO8 : allumée en veille X-Sync, éteinte en attente BLE, clignotante pendant émission/balayage.
+- Console Web [web/index.html](web/index.html) : Web Bluetooth (Godox-C3), WebSerial et WebUSB/OTG Android ; réglage CH, ID, groupe, puissance, synchronisation de puissance (`sync`) et TEST.
+- Recherche active de flashs en mode RX (`prange`) : balayage des 100 ID par canal, puis recherche dichotomique en sept étapes avec confirmation visuelle de l'utilisateur.
+- Réception GFSK et FFT à neuf fenêtres en arithmétique entière 32 bits : décodage annoncé de 152 ms à 5,5 ms sur C3 ; mode JOINT conservé.
+- Compatibilité annoncée Godox iT30 Pro. Le TTL, le HSS et le protocole numérique Sony ne sont pas implémentés par cette synchronisation X-Sync.
+
+### Compilation C3 (Windows, ESP-IDF 5.5.x)
+
+```powershell
+./tools/build.ps1 -IdfPath C:\tools\esp-idf-v5.5.4 -Target esp32c3
+python -m esptool --chip esp32c3 -p COM6 -b 921600 --before usb_reset --after hard_reset write_flash "@build_c3/flash_args"
+```
+
+Adapter le chemin ESP-IDF et le port COM. Le script vérifie les limites SRAM RF (0x3fca0000..0x3fcc0000).
+
+Pour ouvrir la console Web sur Chrome/Edge :
+
+```powershell
+python -m http.server 8088 --directory web
+```
+
+Ouvrir http://localhost:8088 sur le poste local. Pour une utilisation distante de Web Bluetooth, privilégier un hébergement HTTPS. Le port USB-C sert également à l'alimentation 5 V et à la console.
+
+Pour compiler la variante S3 avec le script Windows, utiliser `-Target esp32s3`. Les sections suivantes décrivent principalement cette variante et les validations historiques de l'amont S3.
 
 ## Fonctionnalités
 
@@ -48,7 +81,7 @@ idf.py -p YOUR_PORT flash monitor
 
 Remplacez `YOUR_PORT` par le port réellement détecté, par exemple `COM5` sous Windows ou `/dev/ttyACM0` sous Linux. Dans le PowerShell ESP-IDF de Windows, `./tools/build.ps1` compile également le projet et vérifie les zones mémoire réservées à la radio.
 
-Tous les pilotes, glyphes et fichiers de formes d'onde nécessaires à la compilation sont inclus. Au premier flashage, utilisez la commande `flash` complète pour écrire la table des partitions et l'application. Une Flash de 8 Mo est requise (voir [partitions.csv](partitions.csv)).
+Tous les pilotes, glyphes et fichiers de formes d'onde nécessaires à la compilation sont inclus. Au premier flashage, utilisez la commande `flash` complète pour écrire la table des partitions et l'application. Pour la cible S3, une Flash de 8 Mo est requise (voir [partitions.csv](partitions.csv)).
 
 Le firmware produit se trouve dans `build/Godox-S3-Trigger.bin`. Les `.bin` de `components/godox_waveform/waves/` sont des données I/Q.
 

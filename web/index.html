@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Godox C3 无线/有线引闪控制台</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181c24;
+    --card-alt: #202632;
+    --border: #2c3444;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #f59e0b;
+    --accent-hover: #d97706;
+    --ok: #10b981;
+    --danger: #ef4444;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    padding-bottom: 40px;
+  }
+  .container { max-width: 520px; margin: 0 auto; padding: 14px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 14px; margin-bottom: 12px;
+  }
+  .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }
+  .brand small { color: var(--muted); font-size: 12px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 600; padding: 5px 10px;
+    border-radius: 999px; background: var(--card-alt); border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.warn { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .dot.err { background: var(--danger); }
+
+  .conn-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  button {
+    appearance: none; border: 1px solid var(--border); background: var(--card-alt);
+    color: var(--text); border-radius: 11px; padding: 11px 12px;
+    font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s;
+  }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .btn-ble { border-color: rgba(59,130,246,0.45); background: rgba(59,130,246,0.14); color: #93c5fd; }
+  .btn-usb { border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.14); color: #6ee7b7; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #111827; font-weight: 700; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+  .btn-ok { background: var(--ok); border-color: var(--ok); color: #052e16; font-weight: 700; }
+
+  .status-strip {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+    font-size: 12.5px; color: var(--muted);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .status-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .progress-wrap { height: 6px; background: #0b0d11; border-radius: 99px; overflow: hidden; display: none; }
+  .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s; }
+
+  .tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    background: var(--card); padding: 5px; border-radius: 12px;
+    border: 1px solid var(--border); margin-bottom: 12px;
+  }
+  .tab {
+    padding: 8px 4px; font-size: 13px; border: none; background: transparent;
+    color: var(--muted); border-radius: 8px;
+  }
+  .tab.active { background: var(--card-alt); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; margin-bottom: 12px;
+  }
+  .card-title { font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .field {
+    background: var(--card-alt); border: 1px solid var(--border);
+    border-radius: 11px; padding: 9px 11px;
+  }
+  .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+  .stepper { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .stepper input {
+    width: 100%; background: transparent; border: none; color: var(--text);
+    font-size: 18px; font-weight: 700; text-align: center; outline: none;
+  }
+  .step-btn { padding: 4px 10px; font-size: 16px; border-radius: 8px; background: var(--card); }
+
+  .pills { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 12px; }
+  .pills-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pill { padding: 9px 4px; font-size: 13px; text-align: center; border-radius: 9px; }
+  .pill.active { background: var(--accent); border-color: var(--accent); color: #111827; font-weight: 700; }
+
+  .actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .big-shot {
+    width: 100%; padding: 24px 16px; font-size: 20px; border-radius: 16px;
+    margin: 10px 0; letter-spacing: 0.5px;
+  }
+  .metric-box {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;
+  }
+  .metric {
+    background: var(--card-alt); border-radius: 10px; padding: 10px; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .metric .val { font-size: 20px; font-weight: 700; color: var(--accent); }
+  .metric .lbl { font-size: 11px; color: var(--muted); }
+
+  .target-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; max-height: 220px; overflow-y: auto; }
+  .target-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--card-alt); border: 1px solid var(--border);
+    padding: 8px 12px; border-radius: 9px; font-size: 13.5px;
+  }
+  .log-box {
+    background: #090b0e; border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px; color: #94a3b8; max-height: 160px; overflow-y: auto;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <h1>Godox C3 引闪控制台</h1>
+      <small id="chipInfo">ESP32-C3 SuperMini · 蓝牙 / USB 双模</small>
+    </div>
+    <div class="badge">
+      <span class="dot" id="connDot"></span>
+      <span id="connText">未连接</span>
+    </div>
+  </header>
+
+  <div class="conn-bar">
+    <button class="btn-ble" id="btnBle" onclick="toggleBle()">📶 蓝牙连接 (BLE)</button>
+    <button class="btn-usb" id="btnUsb" onclick="toggleUsb()">🔌 USB-C 直连</button>
+  </div>
+
+  <div class="status-strip">
+    <div class="status-row">
+      <span id="stateSummary">请通过 Android Chrome 选择蓝牙或 USB-C 连接设备</span>
+      <span id="cacheBadge" style="color:var(--muted)">缓存: --</span>
+    </div>
+    <div class="progress-wrap" id="prepWrap"><div class="progress-bar" id="prepBar"></div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab(0)">单灯/调参</button>
+    <button class="tab" onclick="switchTab(1)">📸 热靴同步</button>
+    <button class="tab" onclick="switchTab(2)">🔍 寻灯/群闪</button>
+  </div>
+
+  <!-- Tab 0: Single Control -->
+  <div class="panel active" id="panel0">
+    <div class="card">
+      <div class="card-title">频道与识别码</div>
+      <div class="grid-2">
+        <div class="field">
+          <label>频道 CH (1–32)</label>
+          <div class="stepper">
+            <button class="step-btn" onclick="stepParam('ch', -1)">−</button>
+            <input id="inCh" type="number" min="1" max="32" value="8" onchange="commitInput('ch', this.value)" />
+            <button class="step-btn" onclick="stepParam('ch', 1)">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>无线 ID (0=OFF, 1–99)</label>
+          <div class="stepper">
+            <button class="step-btn" onclick="stepParam('id', -1)">−</button>
+            <input id="inId" type="number" min="0" max="99" value="0" onchange="commitInput('id', this.value)" />
+            <button class="step-btn" onclick="stepParam('id', 1)">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-title">目标组别 (Group)</div>
+      <div class="pills" id="grpPills"></div>
+
+      <div class="card-title">闪光功率 (Power)</div>
+      <div class="pills-4" id="pwrPills"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">引闪与连闪测试</div>
+      <div class="grid-2">
+        <div class="field">
+          <label>连闪次数 (1–999)</label>
+          <div class="stepper">
+            <button class="step-btn" onclick="stepParam('count', -1)">−</button>
+            <input id="inCnt" type="number" min="1" max="999" value="1" onchange="commitInput('count', this.value)" />
+            <button class="step-btn" onclick="stepParam('count', 1)">+</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>间隔 ms (1–60000)</label>
+          <div class="stepper">
+            <button class="step-btn" onclick="stepParam('interval', -100)">−</button>
+            <input id="inIntv" type="number" min="1" max="60000" value="1000" onchange="commitInput('interval', this.value)" />
+            <button class="step-btn" onclick="stepParam('interval', 100)">+</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn-primary big-shot" id="btnOnce" onclick="sendCmd('once', true)">⚡ 立即试闪一次 (TEST)</button>
+      <button class="btn-ok" style="width:100%;padding:13px;margin-bottom:8px;font-size:15px" onclick="armFastSync()">📸 进入相机热靴拍摄待命 (GPIO4 极速引闪)</button>
+      <div class="actions-row">
+        <button onclick="sendCmd('sync', true)">🔄 仅同步屏幕参数</button>
+        <button onclick="sendCmd('single', true)" id="btnSeq">▶ 连闪序列</button>
+        <button class="btn-danger" onclick="sendCmd('stop', false)">■ 停止</button>
+      </div>
+      <div class="hint">调好功率后点「进入相机热靴拍摄待命」（板载蓝灯常亮）；需改功率时短按一下 ESP32 板载 BOOT 键，蓝牙将自动秒连！</div>
+    </div>
+  </div>
+
+  <!-- Tab 1: Camera Hotshoe X-Sync -->
+  <div class="panel" id="panel1">
+    <div class="card">
+      <div class="card-title">索尼 ZV-E10 热靴极速引闪 (GPIO4 下降沿 · 首包 ~1.8ms)</div>
+      <p class="hint" style="margin-top:0">
+        <b>接线：</b>热靴中心触点 ──▶ <b>GPIO4</b>，热靴金属滑槽地 ──▶ <b>GND</b>。<br/>
+        <b>相机设置：</b>闪光灯模式设为「补充闪光」，静音拍摄(纯电子快门)设为「关」，支持最高 <b>1/160s</b> 机械/电子前帘同步。<br/>
+        <b>板载 BOOT 键：</b><b>短按</b> = 切换「热靴待命(蓝灯常亮) ⇄ 蓝牙调参(蓝灯灭)」；<b>长按</b> = 立即试闪一次。
+      </p>
+      <div class="actions-row">
+        <button class="btn-ok" id="btnArm" onclick="armFastSync()">📸 进入热靴待命 (ARM)</button>
+        <button class="btn-danger" id="btnDisarm" onclick="disarmFastSync()">解除待命 (恢复蓝牙)</button>
+      </div>
+      <button class="btn-primary big-shot" id="btnFastShot" onclick="sendCmd('s', false)">⚡ 软触发闪光测试 (USB 直连可用)</button>
+      <div class="metric-box">
+        <div class="metric">
+          <div class="val" id="valShotUs">--</div>
+          <div class="lbl">最近一次热靴射频耗时</div>
+        </div>
+        <div class="metric">
+          <div class="val" id="valSent">0</div>
+          <div class="lbl">本轮累计引闪张数</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 2: Active Probe, Scan & Joint -->
+  <div class="panel" id="panel2">
+    <div class="card" style="border:1px solid rgba(56,189,248,0.35)">
+      <div class="card-title">🔍 免触碰主动轮询寻灯（未知 CH + 未知 ID 全通杀）</div>
+      <div class="hint" style="margin-bottom:10px;line-height:1.5;color:#cbd5e1">
+        不用碰闪光灯！默认开启 <b>「全 ID 通杀」</b>：每个频道一次性横扫全部 100 个 ID（<code>OFF</code> + <code>01~99</code>），看到闪光灯亮起点 <b>「✅ 刚闪了！立即锁定」</b> 后，自动进入 <b>7 步二分法</b> 秒出精确数字 ID！
+      </div>
+      <div class="grid-3" style="display:grid;grid-template-columns:0.8fr 1.4fr 0.9fr;gap:8px;margin-bottom:10px">
+        <div class="field">
+          <label>起始 CH</label>
+          <input id="probeStartCh" type="number" min="1" max="32" value="1" style="width:100%;background:transparent;border:none;color:var(--text);font-size:16px;font-weight:700" />
+        </div>
+        <div class="field">
+          <label>ID 探测模式</label>
+          <select id="probeIdMode" onchange="onProbeModeChange()" style="width:100%;background:transparent;border:none;color:var(--text);font-size:13px;font-weight:700;outline:none">
+            <option value="all" selected style="background:#1e293b">🔥 全 ID 通杀 (OFF+01~99)</option>
+            <option value="fixed" style="background:#1e293b">指定单个 ID</option>
+          </select>
+        </div>
+        <div class="field" id="probeFixedIdField" style="display:none">
+          <label>指定 ID (0=OFF)</label>
+          <input id="probeId" type="number" min="0" max="99" value="0" style="width:100%;background:transparent;border:none;color:var(--text);font-size:16px;font-weight:700" />
+        </div>
+        <div class="field" id="probePaceField">
+          <label>每频道停留</label>
+          <select id="probePace" style="width:100%;background:transparent;border:none;color:var(--text);font-size:13px;font-weight:700;outline:none">
+            <option value="500" style="background:#1e293b">0.5 秒 (快)</option>
+            <option value="800" selected style="background:#1e293b">0.8 秒 (稳)</option>
+            <option value="1200" style="background:#1e293b">1.2 秒 (慢)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="probeLiveBox" style="display:none;margin-bottom:10px;padding:12px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.45);text-align:center">
+        <div id="probeHeadline" style="font-size:21px;font-weight:800;color:#38bdf8;letter-spacing:0.5px">正在试闪 CH01 / 32</div>
+        <div id="probeSubline" style="font-size:12px;color:var(--muted);margin-top:4px">请观察闪光灯，闪光即点下方绿色锁定键</div>
+        <div class="progress-wrap" style="display:block;margin-top:8px"><div class="progress-bar" id="probeBar" style="width:3%"></div></div>
+      </div>
+
+      <div class="actions-row" style="margin-bottom:8px">
+        <button class="btn-primary" id="btnProbeStart" onclick="startActiveProbe()">🔍 开始逐频道寻灯</button>
+        <button id="btnProbeLock" onclick="lockActiveProbe()" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;font-weight:800;border:none">✅ 刚闪了！立即锁定</button>
+      </div>
+      <div class="actions-row" style="margin-bottom:6px">
+        <button onclick="startBinaryIdOnly()" style="width:100%;font-size:13px">🔬 已知频道(按起始CH)，直接 7 步二分找未知非 0 ID</button>
+      </div>
+
+      <!-- Stage 2: Binary Search over ID 0..99 -->
+      <div id="bsearchBox" style="display:none;margin-top:10px;padding:12px;border-radius:12px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.45)">
+        <div id="bsearchTitle" style="font-size:15px;font-weight:800;color:#6ee7b7;margin-bottom:4px">🔬 二分定位精确 ID（CH08）</div>
+        <div id="bsearchDesc" style="font-size:13px;color:#e2e8f0;margin-bottom:10px">刚才这一发闪光灯亮了吗？</div>
+        <div class="actions-row" style="margin-bottom:8px">
+          <button id="btnBsYes" onclick="answerBinaryId(true)" style="background:linear-gradient(135deg,#10b981,#059669);color:#fff;font-weight:800;border:none">✅ 刚闪了！</button>
+          <button id="btnBsNo" onclick="answerBinaryId(false)" class="btn-danger" style="font-weight:700">❌ 没闪</button>
+        </div>
+        <div class="actions-row">
+          <button onclick="retestBinaryStep()" style="font-size:12px">🔄 重发本步确认</button>
+          <button onclick="switchBinaryChannel(-1)" style="font-size:12px" id="btnBsPrevCh">⬅ 切到上一频道</button>
+        </div>
+      </div>
+
+      <div id="probeVerifyRow" style="display:none;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(148,163,184,0.2)">
+        <div style="font-size:12px;color:#a7f3d0;margin-bottom:8px;font-weight:600" id="probeLockedLabel">🎯 已锁定频道：CH08（若刚才手慢了半拍，可点下面一键复测确认）</div>
+        <div class="actions-row">
+          <button id="btnProbePrev" onclick="nudgeProbeCh(-1)">⬅ 测上一频道</button>
+          <button class="btn-primary" id="btnProbeRetest" onclick="nudgeProbeCh(0)">⚡ 复测当前频道</button>
+          <button id="btnProbeNext" onclick="nudgeProbeCh(1)">➡ 测下一频道</button>
+        </div>
+        <div class="actions-row" style="margin-top:8px">
+          <button onclick="saveProbedToTargets()" style="width:100%">➕ 将当前锁定组合存入下方群闪列表</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">群闪目标列表 & 多灯同闪</div>
+      <div class="grid-2">
+        <div class="field">
+          <label>手动添加 CH</label>
+          <input id="addCh" type="number" min="1" max="32" value="8" style="width:100%;background:transparent;border:none;color:var(--text);font-size:16px;font-weight:700" />
+        </div>
+        <div class="field">
+          <label>手动添加 ID (0=OFF)</label>
+          <input id="addId" type="number" min="0" max="99" value="0" style="width:100%;background:transparent;border:none;color:var(--text);font-size:16px;font-weight:700" />
+        </div>
+      </div>
+      <div class="actions-row">
+        <button onclick="addTargetManual()">＋ 添加组合</button>
+        <button class="btn-danger" onclick="sendCmd('tclear', false)">清空全部</button>
+      </div>
+
+      <div class="target-list" id="targetList">
+        <div class="hint">暂无已存 CH/ID 组合</div>
+      </div>
+
+      <details style="margin-top:12px">
+        <summary style="cursor:pointer;font-size:12px;color:var(--muted)">📡 高级：被动监听外部引闪器 (TX 主控信号扫描)</summary>
+        <div style="margin-top:8px">
+          <div class="hint" style="margin-bottom:8px;line-height:1.45">
+            仅当手头有<b>另一台处于 TX 主控模式的引闪器/主控灯</b>正在按键发射时使用：
+          </div>
+          <div id="scanLiveBanner" style="display:none;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;font-size:12px;font-weight:600">
+            📡 正在监听空中信号...
+          </div>
+          <div class="actions-row">
+            <button class="btn-ble" onclick="startScan(0)">📡 全频道监听</button>
+            <button onclick="startScan(parseInt(document.getElementById('addCh').value,10)||8)">🎯 仅监听上方 CH</button>
+            <button class="btn-danger" onclick="stopScan()">■ 停止</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="card-title">多组合共同引闪</div>
+      <div class="pills-4" id="jpwrPills" style="margin-bottom:10px"></div>
+      <button class="btn-primary" style="width:100%;padding:14px" onclick="sendCmd('joint', true)">⚡ 触发全部已存组合 (JOINT)</button>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary style="cursor:pointer;font-size:13px;color:var(--muted);font-weight:600">通信与调试日志</summary>
+    <div class="log-box" id="logBox" style="margin-top:8px"></div>
+  </details>
+</div>
+
+<script>
+const SVC_UUID     = '474f4458-5333-4333-8000-00805f9b34fb';
+const CMD_UUID     = '474f4458-5333-4333-8001-00805f9b34fb';
+const STATUS_UUID  = '474f4458-5333-4333-8002-00805f9b34fb';
+const TARGETS_UUID = '474f4458-5333-4333-8003-00805f9b34fb';
+
+const GROUPS = ['ALL', 'A', 'B', 'C', 'D', 'E'];
+const POWERS = ['1/128', '1/64', '1/32', '1/16', '1/8', '1/4', '1/2', '1/1'];
+
+let transport = null; // 'ble' | 'usb' | null
+let bleDevice = null, bleCmd = null, bleStatus = null, bleTargets = null;
+let blePollTimer = null, bleReconnecting = false, manualBleClose = false, armedViaBle = false, scanningViaBle = false;
+let bleScanEndMs = 0;
+let bleGattChain = Promise.resolve();
+let blePollBusy = false;
+let pendingBleCmds = [];
+let serialPort = null, serialWriter = null, serialReader = null, usbPollTimer = null;
+let webUsbDev = null, webUsbEpIn = 0, webUsbEpOut = 0, webUsbPktSize = 64;
+let webUsbDataIf = -1, webUsbCtrlIf = -1, webUsbReading = false;
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(new Error('gatt-timeout')), ms))
+  ]);
+}
+
+function runBleGatt(fn, timeoutMs = 1500) {
+  const next = bleGattChain.then(() => withTimeout(fn(), timeoutMs), () => withTimeout(fn(), timeoutMs));
+  bleGattChain = next.catch(() => {});
+  return next;
+}
+
+function enqueuePendingBleCmd(cmd) {
+  const m = cmd.match(/^(j?set\s+\S+)\s+/i);
+  if (m) {
+    const prefix = m[1].toLowerCase() + ' ';
+    pendingBleCmds = pendingBleCmds.filter(x => !x.toLowerCase().startsWith(prefix));
+  }
+  pendingBleCmds.push(cmd);
+}
+
+let devState = {
+  ch: 8, grp: 0, id: 0, pwr: 1, cnt: 1, intv: 1000,
+  jgrp: 0, jpwr: 1, jcnt: 1, jintv: 1000,
+  cache: 0, prep: 0, pd: 0, pt: 0, busy: 0, armed: 0,
+  scan: 0, sch: 1, ssec: 0, sc: 0, sent: 0, shot_us: 0, nt: 0
+};
+let lastNt = -1, wasScanning = 0;
+let diagnosticUptime = null, diagnosticTaskError = null, diagnosticCommandError = null;
+let diagnosticSeen = false, diagnosticFault = null;
+let pendingArmDiagnostic = false, pendingArmRestarted = false;
+
+const RESET_REASONS = {
+  power_on: '上电', brownout: '低电压复位', panic: '异常崩溃', task_wdt: '任务看门狗',
+  int_wdt: '中断看门狗', software: '软件复位', usb: 'USB 复位', external: '外部复位',
+  watchdog: '看门狗', deep_sleep: '深度睡眠唤醒', power_glitch: '电源扰动',
+  cpu_lockup: 'CPU 锁死', efuse: 'eFuse 复位', sdio: 'SDIO 复位', jtag: 'JTAG 复位',
+  unknown: '未知'
+};
+
+function resetDiagnostics() {
+  diagnosticUptime = null;
+  diagnosticTaskError = null;
+  diagnosticCommandError = null;
+  diagnosticSeen = false;
+  diagnosticFault = null;
+  pendingArmDiagnostic = false;
+  pendingArmRestarted = false;
+}
+
+function applyDiagnostics(obj) {
+  if (obj.diag !== 1) {
+    pendingArmDiagnostic = false;
+    pendingArmRestarted = false;
+    return;
+  }
+  const reason = typeof obj.reset === 'string' ? obj.reset : 'unknown';
+  const reasonText = `${RESET_REASONS[reason] || reason} (${reason})`;
+  if (!diagnosticSeen) {
+    log('设备复位来源：' + reasonText);
+    diagnosticSeen = true;
+  }
+  const validUptime = typeof obj.up === 'number' && Number.isFinite(obj.up) && obj.up >= 0;
+  const restarted = validUptime && diagnosticUptime !== null && obj.up < diagnosticUptime;
+  if (restarted) {
+    log(`检测到设备重启：运行时间 ${diagnosticUptime} → ${obj.up} ms；复位原因：${reasonText}`);
+    if (pendingArmDiagnostic) pendingArmRestarted = true;
+  }
+  if (validUptime) diagnosticUptime = obj.up;
+
+  if (typeof obj.err === 'string') {
+    if (obj.err !== 'ESP_OK' && obj.err !== diagnosticTaskError) log('设备任务错误：' + obj.err);
+    diagnosticTaskError = obj.err;
+  }
+  if (typeof obj.cmd_err === 'string') {
+    if (obj.cmd_err !== 'ESP_OK' && obj.cmd_err !== diagnosticCommandError) log('命令未受理：' + obj.cmd_err);
+    diagnosticCommandError = obj.cmd_err;
+  }
+  if (obj.fault === 0 || obj.fault === 1) {
+    if (obj.fault === 1 && diagnosticFault !== 1) log('设备报告 RF 故障状态（fault=1）');
+    diagnosticFault = obj.fault;
+  }
+  if (pendingArmDiagnostic && obj.busy === 0 && (obj.armed === 0 || obj.armed === 1)) {
+    if (obj.armed === 0 && !pendingArmRestarted) {
+      const errors = [obj.cmd_err, obj.err].filter(e => typeof e === 'string' && e !== 'ESP_OK');
+      const detail = [...new Set(errors)].join(' / ');
+      log('热靴待命未保持：设备已返回蓝牙模式' + (detail ? `；${detail}` : '；请查看设备任务状态'));
+    }
+    pendingArmDiagnostic = false;
+    pendingArmRestarted = false;
+  }
+}
+
+function log(msg) {
+  const box = document.getElementById('logBox');
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  box.textContent += `[${t}] ${msg}\n`;
+  box.scrollTop = box.scrollHeight;
+}
+
+function initPills() {
+  const gp = document.getElementById('grpPills');
+  GROUPS.forEach((g, idx) => {
+    const b = document.createElement('button');
+    b.className = 'pill';
+    b.textContent = g;
+    b.onclick = () => { devState.grp = idx; renderState(); sendCmd(`set group ${g}`, false); };
+    gp.appendChild(b);
+  });
+  const pp = document.getElementById('pwrPills');
+  POWERS.forEach((p, idx) => {
+    const b = document.createElement('button');
+    b.className = 'pill';
+    b.textContent = p;
+    b.onclick = () => { devState.pwr = idx; renderState(); sendCmd(`set power ${p}`, false); };
+    pp.appendChild(b);
+  });
+  const jp = document.getElementById('jpwrPills');
+  POWERS.forEach((p, idx) => {
+    const b = document.createElement('button');
+    b.className = 'pill';
+    b.textContent = p;
+    b.onclick = () => { devState.jpwr = idx; renderState(); sendCmd(`jset power ${p}`, false); };
+    jp.appendChild(b);
+  });
+  renderState();
+}
+
+function armFastSync() {
+  if (transport === 'ble') {
+    armedViaBle = true;
+    devState.armed = 1;
+    renderState();
+    sendCmd('arm', true);
+    return;
+  }
+  sendCmd('arm', false);
+}
+
+function disarmFastSync() {
+  if (armedViaBle && transport !== 'usb') {
+    alert('当前处于热靴独占射频状态（蓝牙已挂起）。请短按一下 ESP32 板载 BOOT 小按键解除待命，网页将自动秒连！');
+    return;
+  }
+  sendCmd('disarm', false);
+}
+
+function switchTab(idx) {
+  document.querySelectorAll('.tab').forEach((el, i) => el.classList.toggle('active', i === idx));
+  document.querySelectorAll('.panel').forEach((el, i) => el.classList.toggle('active', i === idx));
+}
+
+function setConnBadge(state, text) {
+  const dot = document.getElementById('connDot');
+  dot.className = 'dot ' + (state || '');
+  document.getElementById('connText').textContent = text;
+}
+
+function startScan(ch) {
+  const c = (ch >= 1 && ch <= 32) ? ch : 0;
+  if (transport === 'ble') {
+    scanningViaBle = true;
+    bleScanEndMs = Date.now() + 18500;
+    devState.scan = 1;
+    devState.sch = c || 1;
+    devState.ssec = 18;
+    renderState();
+    sendCmd(c ? `bscan ${c} 18` : 'bscan 0 18', true);
+    return;
+  }
+  sendCmd(c ? `scan ${c}` : 'scan', false);
+}
+
+function stopScan() {
+  if (scanningViaBle && transport !== 'usb') {
+    alert('蓝牙扫描正在独占 2.4G 射频监听（捕获到信号或 18 秒后会自动回连蓝牙；也可短按一下 ESP32 板载 BOOT 键立即提前结束并秒回连）！');
+    return;
+  }
+  sendCmd('stop', false);
+}
+
+function applyStatusJson(obj) {
+  applyDiagnostics(obj);
+  const prevScan = devState.scan;
+  Object.assign(devState, obj);
+  renderState();
+  if ((obj.nt !== undefined && obj.nt !== lastNt) || (prevScan && !devState.scan)) {
+    lastNt = obj.nt;
+    refreshTargets();
+  }
+}
+
+function renderState() {
+  if (document.activeElement.id !== 'inCh') document.getElementById('inCh').value = devState.ch;
+  if (document.activeElement.id !== 'inId') document.getElementById('inId').value = devState.id;
+  if (document.activeElement.id !== 'inCnt') document.getElementById('inCnt').value = devState.cnt;
+  if (document.activeElement.id !== 'inIntv') document.getElementById('inIntv').value = devState.intv;
+
+  document.querySelectorAll('#grpPills .pill').forEach((el, i) => el.classList.toggle('active', i === devState.grp));
+  document.querySelectorAll('#pwrPills .pill').forEach((el, i) => el.classList.toggle('active', i === devState.pwr));
+  document.querySelectorAll('#jpwrPills .pill').forEach((el, i) => el.classList.toggle('active', i === devState.jpwr));
+
+  if (devState.chip) {
+    document.getElementById('chipInfo').textContent = `${devState.chip} (${devState.ver || ''})`;
+  }
+
+  const wrap = document.getElementById('prepWrap');
+  const bar = document.getElementById('prepBar');
+  const cacheBadge = document.getElementById('cacheBadge');
+  if (devState.prep) {
+    wrap.style.display = 'block';
+    const pct = devState.pt > 0 ? Math.min(100, Math.round(devState.pd * 100 / devState.pt)) : 20;
+    bar.style.width = pct + '%';
+    cacheBadge.textContent = `计算波形 ${devState.pd}/${devState.pt}`;
+    cacheBadge.style.color = 'var(--accent)';
+  } else {
+    wrap.style.display = 'none';
+    cacheBadge.textContent = devState.cache ? '✓ 波形就绪' : '需准备缓存';
+    cacheBadge.style.color = devState.cache ? 'var(--ok)' : 'var(--accent)';
+  }
+
+  let summary = `CH${String(devState.ch).padStart(2,'0')} · ID:${devState.id ? devState.id : 'OFF'} · ${GROUPS[devState.grp]} · ${POWERS[devState.pwr]}`;
+  if (armedViaBle) summary = `📸 热靴待命中 (${summary}) · 短按板载 BOOT 键回连改功率`;
+  else if (devState.armed) summary = `📸 热靴已待命 (${summary}) · GPIO4 接地 <2ms 闪光`;
+  else if (scanningViaBle) summary = `📡 蓝牙自动扫描中 · 请按主控引闪器/闪光灯(TX)的 TEST 试闪键！`;
+  else if (devState.scan) summary = `📡 扫描中 CH${String(devState.sch).padStart(2,'0')} · 已采样 ${devState.sc || 0} 帧 (剩余 ${devState.ssec}s)`;
+  else if (devState.busy) summary = `⚡ 正在执行任务 (${devState.sent} 次)`;
+  document.getElementById('stateSummary').textContent = summary;
+
+  const scanBanner = document.getElementById('scanLiveBanner');
+  if (scanBanner) {
+    if (scanningViaBle) {
+      const rem = Math.max(1, Math.ceil((bleScanEndMs - Date.now()) / 1000));
+      scanBanner.style.display = 'block';
+      scanBanner.textContent = `📡 正在监听 2.4G 信号（最长约 ${rem}s，捕获即自动回连；短按板载 BOOT 键可提前结束）— 现在请按主控设备(TX)的 TEST 试闪键！`;
+    } else if (devState.scan) {
+      scanBanner.style.display = 'block';
+      scanBanner.textContent = `📡 正在高速扫描：当前频段 CH${String(devState.sch).padStart(2,'0')} · 已捕获采样 ${devState.sc || 0} 帧 · 剩余 ${devState.ssec}s — 请按主控设备(TX)的 TEST 试闪键！`;
+    } else {
+      scanBanner.style.display = 'none';
+    }
+  }
+
+  document.getElementById('valSent').textContent = devState.sent || 0;
+  document.getElementById('valShotUs').textContent = devState.shot_us ? (devState.shot_us / 1000).toFixed(2) + ' ms' : '--';
+}
+
+function renderTargets(list) {
+  const box = document.getElementById('targetList');
+  if (!Array.isArray(list) || list.length === 0) {
+    box.innerHTML = '<div class="hint">暂无已存 CH/ID 组合</div>';
+    return;
+  }
+  box.innerHTML = '';
+  list.forEach((t, idx) => {
+    const row = document.createElement('div');
+    row.className = 'target-item';
+    const idTxt = t.id === 0 ? 'OFF' : String(t.id).padStart(2, '0');
+    row.innerHTML = `<span><b>#${idx + 1}</b> &nbsp;CH${String(t.ch).padStart(2,'0')} / ID ${idTxt} <small style="color:var(--muted)">(捕获:${t.hits})</small></span>`;
+    const del = document.createElement('button');
+    del.style.padding = '4px 9px';
+    del.style.fontSize = '12px';
+    del.textContent = '删除';
+    del.onclick = async () => { await sendCmd(`tdel ${idx}`, false); setTimeout(refreshTargets, 250); };
+    row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+
+/* ---------------- Web Bluetooth ---------------- */
+async function toggleBle() {
+  if (transport === 'ble' || bleReconnecting) {
+    manualBleClose = true;
+    armedViaBle = false;
+    scanningViaBle = false;
+    bleReconnecting = false;
+    clearInterval(blePollTimer);
+    try { if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect(); } catch (_) {}
+    transport = null;
+    devState.armed = 0;
+    devState.scan = 0;
+    renderState();
+    setConnBadge('', '未连接');
+    document.getElementById('btnBle').textContent = '📶 蓝牙连接 (BLE)';
+    return;
+  }
+  if (!navigator.bluetooth) {
+    if (!window.isSecureContext) {
+      alert('当前页面通过非加密 HTTP 局域网地址打开，手机浏览器隐藏了蓝牙与 USB 接口！\n\n请改用 HTTPS 地址（例如开启 GitHub Pages）打开本页面。');
+    } else {
+      alert('当前浏览器不支持 Web Bluetooth！请使用 Android Chrome / Edge（避免在微信等内置浏览器中打开）。');
+    }
+    return;
+  }
+  try {
+    manualBleClose = false;
+    if (bleDevice) {
+      try { bleDevice.removeEventListener('gattserverdisconnected', onBleDisconnected); } catch (_) {}
+    }
+    const previousDeviceId = bleDevice?.id;
+    const selectedDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'Godox' }],
+      optionalServices: [SVC_UUID]
+    });
+    if (selectedDevice.id !== previousDeviceId) resetDiagnostics();
+    bleDevice = selectedDevice;
+    bleDevice.addEventListener('gattserverdisconnected', onBleDisconnected);
+    await connectBleGatt();
+  } catch (e) {
+    log('BLE 选择取消/失败: ' + e.message);
+  }
+}
+
+async function writeBleRaw(c) {
+  const data = new TextEncoder().encode(c);
+  if (bleCmd.writeValueWithoutResponse) {
+    return bleCmd.writeValueWithoutResponse(data);
+  }
+  return bleCmd.writeValue(data);
+}
+
+async function connectBleGatt() {
+  const requestedArm = armedViaBle;
+  setConnBadge('warn', '蓝牙连接中...');
+  const server = await withTimeout(bleDevice.gatt.connect(), 3500);
+  await new Promise(r => setTimeout(r, 80));
+  const service = await withTimeout(server.getPrimaryService(SVC_UUID), 2500);
+  bleCmd = await withTimeout(service.getCharacteristic(CMD_UUID), 2000);
+  bleStatus = await withTimeout(service.getCharacteristic(STATUS_UUID), 2000);
+  bleTargets = await withTimeout(service.getCharacteristic(TARGETS_UUID), 2000);
+
+  transport = 'ble';
+  const finishedBleScan = scanningViaBle;
+  if (requestedArm) {
+    pendingArmDiagnostic = true;
+    pendingArmRestarted = false;
+  }
+  armedViaBle = false;
+  scanningViaBle = false;
+  bleReconnecting = false;
+  blePollBusy = false;
+  bleGattChain = Promise.resolve();
+  setConnBadge('ok', '蓝牙已连接');
+  document.getElementById('btnBle').textContent = '断开蓝牙';
+  log('BLE 已连接: ' + (bleDevice.name || 'Godox-C3'));
+
+  if (pendingBleCmds.length > 0) {
+    const q = pendingBleCmds.splice(0, pendingBleCmds.length);
+    for (const c of q) {
+      log('>> (重连补发) ' + c);
+      try {
+        await runBleGatt(() => writeBleRaw(c), 1200);
+      } catch (_) {}
+    }
+  }
+
+  lastNt = -1;
+  await blePollStatus();
+  await refreshTargets();
+  if (finishedBleScan) {
+    log(`扫描结束并已同步目标列表（共 ${devState.nt || 0} 组）`);
+  }
+  clearInterval(blePollTimer);
+  blePollTimer = setInterval(blePollStatus, 1500);
+}
+
+async function blePollStatus() {
+  if (transport !== 'ble' || bleReconnecting || blePollBusy || !bleStatus || !bleDevice?.gatt?.connected) return;
+  blePollBusy = true;
+  try {
+    const dv = await runBleGatt(() => {
+      if (!bleDevice?.gatt?.connected || bleReconnecting) throw new Error('disconnected');
+      return bleStatus.readValue();
+    }, 1200);
+    const txt = new TextDecoder().decode(dv);
+    applyStatusJson(JSON.parse(txt));
+  } catch (_) {
+  } finally {
+    blePollBusy = false;
+  }
+}
+
+async function onBleDisconnected() {
+  clearInterval(blePollTimer);
+  blePollBusy = false;
+  bleGattChain = Promise.resolve();
+  if (manualBleClose || !bleDevice) {
+    setConnBadge('', '已断开');
+    return;
+  }
+  if (bleReconnecting) return;
+  bleReconnecting = true;
+  if (armedViaBle) {
+    setConnBadge('warn', '📸 正在进入热靴待命');
+    log('热靴待命请求已发送，BLE 正在让出射频；短按 ESP32 板载 BOOT 键可返回蓝牙模式。');
+    renderState();
+  } else if (scanningViaBle) {
+    setConnBadge('warn', '📡 扫描监听中·自动回连...');
+    log('ESP32 正在全速扫描 2.4G 主控信号（捕获到信号或 18s 结束后将自动秒回连蓝牙）...');
+    renderState();
+  } else {
+    setConnBadge('warn', '射频发射中·自动重连...');
+    log('BLE 短暂让出 2.4G 射频，等待发射完成自动回连...');
+  }
+
+  /* C3 RF burst + NimBLE resume takes ~530ms; wait 680ms before 1st connect so WinRT hits active adv immediately! */
+  await new Promise(r => setTimeout(r, 680));
+  for (let i = 0; (armedViaBle || scanningViaBle || i < 60) && !manualBleClose; i++) {
+    if (scanningViaBle) renderState();
+    if (scanningViaBle && Date.now() > bleScanEndMs + 15000) scanningViaBle = false;
+    if (i > 0) await new Promise(r => setTimeout(r, armedViaBle ? 1200 : (scanningViaBle ? 700 : 550)));
+    try {
+      await connectBleGatt();
+      log('BLE 自动重连成功！');
+      return;
+    } catch (_) {}
+  }
+  bleReconnecting = false;
+  transport = null;
+  setConnBadge('err', '重连超时');
+  document.getElementById('btnBle').textContent = '📶 蓝牙连接 (BLE)';
+}
+
+/* ---------------- WebSerial (Desktop) + WebUSB (Android OTG Fallback) ---------------- */
+const WEBUSB_FILTERS = [
+  { vendorId: 0x303a }, // Espressif native USB (ESP32-C3 0x1001, ESP32-S3, S2, C6, H2)
+  { vendorId: 0x10c4 }, // Silicon Labs CP2102 / CP210x
+  { vendorId: 0x1a86 }, // WCH CH340 / CH341 / CH343 / CH9102
+  { vendorId: 0x0403 }, // FTDI FT232
+  { vendorId: 0x067b }, // Prolific PL2303
+  { classCode: 0x02 },  // USB CDC Control
+  { classCode: 0x0a }   // USB CDC Data
+];
+
+async function closeUsbTransport() {
+  clearInterval(usbPollTimer);
+  webUsbReading = false;
+  if (webUsbDev) {
+    const dev = webUsbDev;
+    webUsbDev = null;
+    try { if (webUsbDataIf >= 0) await dev.releaseInterface(webUsbDataIf); } catch (_) {}
+    try { if (webUsbCtrlIf >= 0 && webUsbCtrlIf !== webUsbDataIf) await dev.releaseInterface(webUsbCtrlIf); } catch (_) {}
+    try { await dev.close(); } catch (_) {}
+    webUsbDataIf = -1;
+    webUsbCtrlIf = -1;
+  }
+  try { if (serialReader) await serialReader.cancel(); } catch (_) {}
+  try { if (serialWriter) serialWriter.releaseLock(); } catch (_) {}
+  try { if (serialPort) await serialPort.close(); } catch (_) {}
+  serialPort = null;
+  serialWriter = null;
+  serialReader = null;
+  transport = null;
+  setConnBadge('', '未连接');
+  document.getElementById('btnUsb').textContent = '🔌 USB-C 直连';
+}
+
+async function toggleUsb() {
+  if (transport === 'usb') {
+    await closeUsbTransport();
+    return;
+  }
+  if (!window.isSecureContext) {
+    alert('当前页面通过非加密 HTTP 局域网地址打开，浏览器已屏蔽 USB 与蓝牙接口！\n\n请通过 HTTPS（如 GitHub Pages）或电脑 localhost 访问。');
+    return;
+  }
+  if (navigator.serial) {
+    try {
+      serialPort = await navigator.serial.requestPort();
+      await serialPort.open({ baudRate: 115200 });
+      serialWriter = serialPort.writable.getWriter();
+      transport = 'usb';
+      setConnBadge('ok', 'USB-C 已直连');
+      document.getElementById('btnUsb').textContent = '断开 USB';
+      log('USB WebSerial 已连接');
+      readSerialLoop();
+      await usbWrite('json');
+      clearInterval(usbPollTimer);
+      usbPollTimer = setInterval(() => usbWrite('json'), 800);
+    } catch (e) {
+      log('USB 连接取消/失败: ' + e.message);
+    }
+    return;
+  }
+  if (navigator.usb) {
+    await connectWebUsb();
+    return;
+  }
+  alert('当前浏览器不支持 WebSerial 或 WebUSB！\n• 安卓手机：请使用 Chrome 浏览器打开 HTTPS 页面（不要用微信内置浏览器）\n• 苹果 iOS：系统浏览器封禁了 USB 接口，请使用安卓或电脑端。');
+}
+
+function findWebUsbPipes(device) {
+  let ctrlIf = -1;
+  let best = null;
+  for (const iface of device.configuration.interfaces) {
+    for (const alt of iface.alternates) {
+      if (alt.interfaceClass === 0x02 && ctrlIf < 0) {
+        ctrlIf = iface.interfaceNumber;
+      }
+      const epIn = alt.endpoints.find(e => e.type === 'bulk' && e.direction === 'in');
+      const epOut = alt.endpoints.find(e => e.type === 'bulk' && e.direction === 'out');
+      if (!epIn || !epOut) continue;
+      // Prefer CDC-Data (0x0A) so ESP32-C3's Interface 2 (0xFF JTAG) is never mistaken for UART
+      const isCdcData = (alt.interfaceClass === 0x0a);
+      if (!best || (isCdcData && !best.isCdcData)) {
+        best = {
+          dataIf: iface.interfaceNumber,
+          altSetting: alt.alternateSetting,
+          isCdcData,
+          epIn: epIn.endpointNumber,
+          epOut: epOut.endpointNumber,
+          pktSize: epOut.packetSize || 64
+        };
+      }
+    }
+  }
+  return best ? { ...best, ctrlIf } : null;
+}
+
+async function initWebUsbUart(device, ctrlIf, dataIf) {
+  const vid = device.vendorId;
+  // 1. Standard CDC-ACM + Espressif USB-Serial/JTAG (0x303A:0x1001)
+  if (ctrlIf >= 0 || vid === 0x303a) {
+    const idx = ctrlIf >= 0 ? ctrlIf : dataIf;
+    const coding = new Uint8Array([0x00, 0xc2, 0x01, 0x00, 0x00, 0x00, 0x08]); // 115200 8N1
+    try {
+      await device.controlTransferOut({
+        requestType: 'class', recipient: 'interface', request: 0x20, value: 0x0000, index: idx
+      }, coding);
+    } catch (_) {}
+    try {
+      // wValue=0x0003 (DTR=1, RTS=1) activates ESP32-C3 USB TX flush WITHOUT triggering reset/boot
+      await device.controlTransferOut({
+        requestType: 'class', recipient: 'interface', request: 0x22, value: 0x0003, index: idx
+      });
+    } catch (_) {}
+    return;
+  }
+  // 2. Silicon Labs CP210x (0x10C4)
+  if (vid === 0x10c4) {
+    try {
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request: 0x00, value: 0x0001, index: dataIf });
+      const baud = new Uint8Array([0x00, 0xc2, 0x01, 0x00]);
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request: 0x1e, value: 0x0000, index: dataIf }, baud);
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request: 0x07, value: 0x0303, index: dataIf });
+    } catch (_) {}
+    return;
+  }
+  // 3. WCH CH340 / CH341 vendor mode (0x1A86)
+  if (vid === 0x1a86) {
+    try {
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0xa1, value: 0x0000, index: 0x0000 });
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0x9a, value: 0x1312, index: 0xcc03 });
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0x9a, value: 0x0f2c, index: 0x0008 });
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0xa4, value: 0x00ff, index: 0x0000 });
+    } catch (_) {}
+    return;
+  }
+  // 4. FTDI FT232 (0x0403)
+  if (vid === 0x0403) {
+    try {
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0x00, value: 0x0000, index: 0x0000 });
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0x03, value: 0x001a, index: 0x0000 });
+      await device.controlTransferOut({ requestType: 'vendor', recipient: 'device', request: 0x01, value: 0x0303, index: 0x0000 });
+    } catch (_) {}
+  }
+}
+
+async function connectWebUsb() {
+  let dev = null;
+  try {
+    dev = await navigator.usb.requestDevice({ filters: WEBUSB_FILTERS });
+    const idTag = `0x${dev.vendorId.toString(16).padStart(4, '0')}:0x${dev.productId.toString(16).padStart(4, '0')}`;
+    log(`发现 USB OTG 设备 ${dev.productName || ''} (${idTag})，正在打开...`);
+    await dev.open();
+    if (!dev.configuration) {
+      await dev.selectConfiguration(1);
+    }
+    const pipes = findWebUsbPipes(dev);
+    if (!pipes) {
+      await dev.close();
+      throw new Error('未找到可用的 Bulk 串口数据端点');
+    }
+    await dev.claimInterface(pipes.dataIf);
+    if (pipes.altSetting !== 0) {
+      try { await dev.selectAlternateInterface(pipes.dataIf, pipes.altSetting); } catch (_) {}
+    }
+    if (pipes.ctrlIf >= 0 && pipes.ctrlIf !== pipes.dataIf) {
+      try { await dev.claimInterface(pipes.ctrlIf); } catch (_) {}
+    }
+    await initWebUsbUart(dev, pipes.ctrlIf, pipes.dataIf);
+
+    webUsbDev = dev;
+    webUsbDataIf = pipes.dataIf;
+    webUsbCtrlIf = pipes.ctrlIf;
+    webUsbEpIn = pipes.epIn;
+    webUsbEpOut = pipes.epOut;
+    webUsbPktSize = pipes.pktSize;
+    webUsbReading = true;
+    transport = 'usb';
+
+    setConnBadge('ok', 'USB OTG 已直连');
+    document.getElementById('btnUsb').textContent = '断开 USB';
+    log(`WebUSB OTG 已直连 (IF#${pipes.dataIf} IN:${pipes.epIn} OUT:${pipes.epOut})`);
+    readWebUsbLoop();
+    await usbWrite('json');
+    clearInterval(usbPollTimer);
+    usbPollTimer = setInterval(() => usbWrite('json'), 800);
+  } catch (e) {
+    const msg = e?.message || String(e);
+    if (dev) {
+      try { await dev.close(); } catch (_) {}
+    }
+    if (/No device selected|cancelled/i.test(msg)) {
+      log('已取消选择 USB 设备');
+      return;
+    }
+    log('WebUSB 连接失败: ' + msg);
+    if (/claimInterface|Unable to claim|Access denied|busy/i.test(msg)) {
+      const idTag = dev ? `0x${dev.vendorId.toString(16)}:0x${dev.productId.toString(16)}` : 'USB';
+      alert(
+        `⚠️ 当前手机系统内核已抢占 USB 串口驱动 (${idTag})，浏览器网页沙箱无权强拆系统驱动：\n${msg}\n\n` +
+        `可选方案：\n` +
+        `1.【免装 App】保持 OTG 线插着供电，直接点左侧「📶 蓝牙连接 (BLE)」即可无线使用全部功能！\n` +
+        `2.【纯有线】若必须走纯 USB 有线连接，需使用原生安卓 App 强制接管驱动。`
+      );
+    } else {
+      alert('WebUSB 连接失败：' + msg);
+    }
+  }
+}
+
+async function readWebUsbLoop() {
+  const decoder = new TextDecoder();
+  let buf = '';
+  const isFtdi = webUsbDev && webUsbDev.vendorId === 0x0403;
+  try {
+    while (webUsbReading && webUsbDev && webUsbDev.opened) {
+      const res = await webUsbDev.transferIn(webUsbEpIn, Math.max(256, webUsbPktSize * 4));
+      if (res.status === 'stall') {
+        try { await webUsbDev.clearHalt('in', webUsbEpIn); } catch (_) {}
+        continue;
+      }
+      if (res.data && res.data.byteLength > 0) {
+        let bytes = new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
+        if (isFtdi) {
+          // Strip FTDI's 2-byte modem status header from each maxPacketSize frame
+          const stripped = new Uint8Array(bytes.length);
+          let w = 0;
+          for (let off = 0; off < bytes.length; off += webUsbPktSize) {
+            const end = Math.min(off + webUsbPktSize, bytes.length);
+            for (let k = off + 2; k < end; k++) stripped[w++] = bytes[k];
+          }
+          bytes = stripped.subarray(0, w);
+        }
+        if (bytes.length > 0) {
+          buf += decoder.decode(bytes, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, idx).trim();
+            buf = buf.slice(idx + 1);
+            handleSerialLine(line);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    if (webUsbReading) {
+      log('WebUSB 读取结束: ' + e.message);
+      await closeUsbTransport();
+    }
+  }
+}
+
+if (navigator.usb) {
+  navigator.usb.addEventListener('disconnect', ev => {
+    if (webUsbDev && ev.device === webUsbDev) {
+      log('USB OTG 设备已拔出');
+      closeUsbTransport();
+    }
+  });
+}
+if (navigator.serial) {
+  navigator.serial.addEventListener('disconnect', ev => {
+    if (serialPort && ev.target === serialPort) {
+      log('USB 串口设备已拔出');
+      closeUsbTransport();
+    }
+  });
+}
+
+async function usbWrite(line) {
+  const bytes = new TextEncoder().encode(line + '\n');
+  if (webUsbDev && webUsbDev.opened) {
+    await webUsbDev.transferOut(webUsbEpOut, bytes);
+    if (bytes.byteLength > 0 && (bytes.byteLength % webUsbPktSize) === 0) {
+      try { await webUsbDev.transferOut(webUsbEpOut, new Uint8Array(0)); } catch (_) {}
+    }
+    return;
+  }
+  if (!serialWriter) return;
+  await serialWriter.write(bytes);
+}
+
+async function readSerialLoop() {
+  const decoder = new TextDecoder();
+  let buf = '';
+  try {
+    while (serialPort && serialPort.readable) {
+      serialReader = serialPort.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await serialReader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let idx;
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, idx).trim();
+            buf = buf.slice(idx + 1);
+            handleSerialLine(line);
+          }
+        }
+      } finally {
+        serialReader.releaseLock();
+      }
+    }
+  } catch (e) {
+    log('USB 读取结束: ' + e.message);
+  }
+}
+
+function handleSerialLine(line) {
+  if (!line) return;
+  if (line.startsWith('@STATE ')) {
+    try { applyStatusJson(JSON.parse(line.slice(7))); } catch (_) {}
+  } else if (line.startsWith('@TARGETS ')) {
+    try { renderTargets(JSON.parse(line.slice(9))); } catch (_) {}
+  } else if (line.startsWith('@SHOT ')) {
+    log(line);
+    const mUs = line.match(/us=(\d+)/);
+    const mSent = line.match(/sent=(\d+)/);
+    if (mUs) devState.shot_us = parseInt(mUs[1], 10);
+    if (mSent) devState.sent = parseInt(mSent[1], 10);
+    renderState();
+  } else if (line.startsWith('@PROBE ') || line.startsWith('@PRANGE ')) {
+    log('🔍 ' + line);
+    usbBurstDoneSeq++;
+  } else if (line.startsWith('@HIT ')) {
+    log('🎯 扫描命中: ' + line);
+    lastNt = -1;
+    usbWrite('json');
+  } else if (line.startsWith('@ACK ')) {
+    log(line);
+  }
+}
+
+/* ---------------- Unified Command Helpers ---------------- */
+async function sendCmd(cmd, causesRfHandover) {
+  if (!transport && !bleReconnecting) {
+    alert('请先连接蓝牙 (BLE) 或 USB-C！');
+    return;
+  }
+  log('>> ' + cmd);
+  if (transport === 'ble' || bleReconnecting) {
+    if (bleReconnecting || !bleDevice?.gatt?.connected) {
+      enqueuePendingBleCmd(cmd);
+      log('.. 正在重连蓝牙，已合并至待发送队列');
+      return;
+    }
+    try {
+      if (causesRfHandover) {
+        clearInterval(blePollTimer);
+      }
+      await runBleGatt(() => {
+        if (!bleDevice?.gatt?.connected) throw new Error('disconnected');
+        return writeBleRaw(cmd);
+      }, 1000);
+    } catch (e) {
+      if (!causesRfHandover) {
+        enqueuePendingBleCmd(cmd);
+        log('BLE 切换中，将在重连后自动补发: ' + cmd);
+      }
+    }
+  } else if (transport === 'usb') {
+    await usbWrite(cmd);
+    if (cmd !== 's' && cmd !== 'shot') setTimeout(() => usbWrite('json'), 120);
+  }
+}
+
+async function refreshTargets() {
+  if (transport === 'ble' && !bleReconnecting && bleTargets && bleDevice?.gatt?.connected) {
+    try {
+      const dv = await runBleGatt(() => {
+        if (!bleDevice?.gatt?.connected) throw new Error('disconnected');
+        return bleTargets.readValue();
+      });
+      renderTargets(JSON.parse(new TextDecoder().decode(dv)));
+    } catch (_) {}
+  } else if (transport === 'usb') {
+    await usbWrite('json');
+  }
+}
+
+function stepParam(field, delta) {
+  const map = { ch: [1, 32, 'ch'], id: [0, 99, 'id'], count: [1, 999, 'cnt'], interval: [1, 60000, 'intv'] };
+  const [lo, hi, key] = map[field];
+  let v = (devState[key] || 0) + delta;
+  if (v < lo) v = lo;
+  if (v > hi) v = hi;
+  commitInput(field, v);
+}
+
+function commitInput(field, rawVal) {
+  let v = parseInt(rawVal, 10);
+  if (isNaN(v)) return;
+  if (field === 'id' && v === 0) sendCmd('set id OFF', false);
+  else sendCmd(`set ${field} ${v}`, false);
+}
+
+async function addTargetManual() {
+  const ch = parseInt(document.getElementById('addCh').value, 10);
+  const id = parseInt(document.getElementById('addId').value, 10);
+  await sendCmd(`tadd ${ch} ${id === 0 ? 'OFF' : id}`, false);
+  lastNt = -1;
+  setTimeout(refreshTargets, 200);
+}
+
+/* ---------------- Active TX Channel Probe & Binary ID Search ---------------- */
+let probeRunning = false;
+let probeToken = 0;
+let probeLastCh = 8;
+let probeLockedId = 0;
+let usbBurstDoneSeq = 0;
+
+let bsState = {
+  active: false,
+  ch: 8,
+  phase: 'check_off', // 'check_off' | 'binary'
+  lo: 1,
+  hi: 99,
+  mid: 50,
+  step: 0,
+  firing: false
+};
+
+function onProbeModeChange() {
+  const isAll = document.getElementById('probeIdMode').value === 'all';
+  document.getElementById('probeFixedIdField').style.display = isAll ? 'none' : 'block';
+  document.getElementById('probePaceField').style.display = isAll ? 'block' : 'block';
+  document.querySelector('#probeLiveBox')?.parentElement;
+  const grid = document.getElementById('probeStartCh').closest('.grid-3');
+  if (grid) {
+    grid.style.gridTemplateColumns = isAll ? '0.8fr 1.4fr 0.9fr' : '0.7fr 1.1fr 0.7fr 0.9fr';
+  }
+}
+
+function updateProbeVerifyUi(ch, id) {
+  probeLastCh = Math.min(32, Math.max(1, ch));
+  probeLockedId = Math.min(99, Math.max(0, id));
+  const idTxt = probeLockedId === 0 ? 'OFF' : String(probeLockedId).padStart(2, '0');
+  const chTxt = String(probeLastCh).padStart(2, '0');
+  document.getElementById('probeVerifyRow').style.display = 'block';
+  document.getElementById('probeLockedLabel').textContent =
+    `🎯 当前已锁定：CH${chTxt} / ID ${idTxt}（已同步为主控参数！可点下方复测微调）`;
+  const prevCh = probeLastCh > 1 ? probeLastCh - 1 : 32;
+  const nextCh = probeLastCh < 32 ? probeLastCh + 1 : 1;
+  document.getElementById('btnProbePrev').textContent = `⬅ 测 CH${String(prevCh).padStart(2,'0')}`;
+  document.getElementById('btnProbeRetest').textContent = `⚡ 复测 CH${chTxt}/ID:${idTxt}`;
+  document.getElementById('btnProbeNext').textContent = `➡ 测 CH${String(nextCh).padStart(2,'0')}`;
+  document.getElementById('addCh').value = probeLastCh;
+  document.getElementById('addId').value = probeLockedId;
+}
+
+async function waitBleReadyForProbe(myToken, maxWaitMs = 16000) {
+  const t0 = Date.now();
+  while (myToken === probeToken && Date.now() - t0 < maxWaitMs) {
+    if (transport === 'ble' && !bleReconnecting && bleDevice?.gatt?.connected) return true;
+    await new Promise(r => setTimeout(r, 80));
+  }
+  return false;
+}
+
+async function fireProbeBurstAndWait(cmd, myToken) {
+  const beforeSeq = usbBurstDoneSeq;
+  await sendCmd(cmd, true);
+  if (transport === 'ble' || bleReconnecting) {
+    await new Promise(r => setTimeout(r, 280));
+    await waitBleReadyForProbe(myToken, 16000);
+  } else if (transport === 'usb') {
+    const t0 = Date.now();
+    while (myToken === probeToken && usbBurstDoneSeq === beforeSeq && Date.now() - t0 < 16000) {
+      await new Promise(r => setTimeout(r, 50));
+    }
+  }
+}
+
+async function startActiveProbe() {
+  if (!transport && !bleReconnecting) {
+    alert('请先点击上方「蓝牙连接 (BLE)」或「USB-C 直连」！');
+    return;
+  }
+  if (probeRunning) {
+    lockActiveProbe();
+    return;
+  }
+  bsState.active = false;
+  document.getElementById('bsearchBox').style.display = 'none';
+
+  let startCh = parseInt(document.getElementById('probeStartCh').value, 10) || 1;
+  if (startCh < 1) startCh = 1;
+  if (startCh > 32) startCh = 32;
+  const isAllId = document.getElementById('probeIdMode').value === 'all';
+  let pid = parseInt(document.getElementById('probeId').value, 10) || 0;
+  if (pid < 0) pid = 0;
+  if (pid > 99) pid = 99;
+  const paceMs = parseInt(document.getElementById('probePace').value, 10) || 800;
+
+  probeRunning = true;
+  const myToken = ++probeToken;
+  probeLockedId = isAllId ? 0 : pid;
+  document.getElementById('probeLiveBox').style.display = 'block';
+  document.getElementById('probeVerifyRow').style.display = 'none';
+  document.getElementById('btnProbeStart').textContent = '⏸ 暂停轮询';
+
+  const idArg = pid === 0 ? 'OFF' : String(pid);
+  for (let ch = startCh; ch <= 32; ch++) {
+    if (!probeRunning || myToken !== probeToken) break;
+    if (transport === 'ble' || bleReconnecting) {
+      const ok = await waitBleReadyForProbe(myToken, 10000);
+      if (!ok || !probeRunning || myToken !== probeToken) break;
+    }
+    const chTxt = String(ch).padStart(2, '0');
+    probeLastCh = ch;
+    devState.ch = ch;
+    if (!isAllId) devState.id = pid;
+    renderState();
+    document.getElementById('probeHeadline').textContent = isAllId
+      ? `🔥 全 ID 试闪 CH${chTxt} / 32`
+      : `⚡ 正在试闪 CH${chTxt} / 32`;
+    document.getElementById('probeSubline').textContent = isAllId
+      ? `正在横扫 CH${chTxt} 的全部 100 个 ID (OFF + 01~99) · 闪光即点绿色按钮！`
+      : `指定无线 ID: ${idArg} · 闪光即点下方绿色按钮！`;
+    document.getElementById('probeBar').style.width = `${Math.round(ch * 100 / 32)}%`;
+
+    const cmd = isAllId ? `prange ${ch} 0 99` : `probe ${ch} ${idArg}`;
+    await fireProbeBurstAndWait(cmd, myToken);
+
+    const endHold = Date.now() + paceMs;
+    while (probeRunning && myToken === probeToken && Date.now() < endHold) {
+      await new Promise(r => setTimeout(r, 50));
+    }
+  }
+
+  if (myToken === probeToken && probeRunning) {
+    probeRunning = false;
+    document.getElementById('btnProbeStart').textContent = '🔍 重新逐频道寻灯';
+    document.getElementById('probeHeadline').textContent = '已完成 CH01–32 一轮试闪';
+    document.getElementById('probeSubline').textContent =
+      '若刚才某频道闪了可调整起始 CH 重扫；若全程未闪，请检查闪光灯是否开机并处于 RX 无线从属模式';
+    updateProbeVerifyUi(probeLastCh, probeLockedId);
+  }
+}
+
+async function lockActiveProbe() {
+  const wasAllId = document.getElementById('probeIdMode').value === 'all';
+  probeRunning = false;
+  const myToken = ++probeToken;
+  if (transport === 'usb') {
+    try { await usbWrite('stop'); } catch (_) {}
+  }
+  document.getElementById('btnProbeStart').textContent = '🔍 开始逐频道寻灯';
+
+  if (wasAllId) {
+    /* Enter Stage 2: Fast Binary ID Search on probeLastCh! */
+    await beginBinaryIdSearch(probeLastCh, true, myToken);
+  } else {
+    const chTxt = String(probeLastCh).padStart(2, '0');
+    const idTxt = probeLockedId === 0 ? 'OFF' : String(probeLockedId).padStart(2, '0');
+    document.getElementById('probeLiveBox').style.display = 'block';
+    document.getElementById('probeHeadline').textContent = `✅ 已锁定 CH${chTxt} / ID ${idTxt}`;
+    document.getElementById('probeSubline').textContent =
+      '该组合已自动设为主控参数！可点下方「复测当前」或「测上一频道」确认';
+    devState.ch = probeLastCh;
+    devState.id = probeLockedId;
+    renderState();
+    updateProbeVerifyUi(probeLastCh, probeLockedId);
+  }
+}
+
+async function startBinaryIdOnly() {
+  if (!transport && !bleReconnecting) {
+    alert('请先点击上方「蓝牙连接 (BLE)」或「USB-C 直连」！');
+    return;
+  }
+  probeRunning = false;
+  const myToken = ++probeToken;
+  let ch = parseInt(document.getElementById('probeStartCh').value, 10) || devState.ch || 8;
+  if (ch < 1) ch = 1;
+  if (ch > 32) ch = 32;
+  probeLastCh = ch;
+  await beginBinaryIdSearch(ch, false, myToken);
+}
+
+async function beginBinaryIdSearch(ch, testOffFirst, myToken) {
+  bsState = {
+    active: true,
+    ch: ch,
+    phase: testOffFirst ? 'check_off' : 'binary',
+    lo: 1,
+    hi: 99,
+    mid: 50,
+    step: 1,
+    firing: false
+  };
+  const prevCh = ch > 1 ? ch - 1 : 32;
+  document.getElementById('btnBsPrevCh').textContent = `⬅ 刚才其实是 CH${String(prevCh).padStart(2,'0')}`;
+  document.getElementById('probeVerifyRow').style.display = 'none';
+  document.getElementById('probeLiveBox').style.display = 'block';
+  document.getElementById('bsearchBox').style.display = 'block';
+  await runCurrentBinaryStep(myToken);
+}
+
+async function runCurrentBinaryStep(myToken) {
+  if (!bsState.active || myToken !== probeToken) return;
+  bsState.firing = true;
+  const chTxt = String(bsState.ch).padStart(2, '0');
+  document.getElementById('btnBsYes').disabled = true;
+  document.getElementById('btnBsNo').disabled = true;
+
+  if (bsState.phase === 'check_off') {
+    document.getElementById('probeHeadline').textContent = `🔬 验证 CH${chTxt} · ID = OFF`;
+    document.getElementById('probeSubline').textContent = '正在单发测试 ID=OFF，请看闪光灯是否亮起...';
+    document.getElementById('bsearchTitle').textContent = `🔬 第 0 步快速排查：CH${chTxt} 的 ID 是不是 OFF？`;
+    document.getElementById('bsearchDesc').textContent = '正在发射 ID=OFF 试闪包...';
+    await fireProbeBurstAndWait(`prange ${bsState.ch} 0 0`, myToken);
+    if (myToken !== probeToken) return;
+    document.getElementById('bsearchDesc').textContent = '⚡ 已发射 ID=OFF！刚才闪光灯亮了吗？（若没亮，点「❌ 没闪」进入 01~99 二分定位）';
+  } else {
+    bsState.mid = Math.floor((bsState.lo + bsState.hi) / 2);
+    const loTxt = String(bsState.lo).padStart(2, '0');
+    const midTxt = String(bsState.mid).padStart(2, '0');
+    const hiTxt = String(bsState.hi).padStart(2, '0');
+    document.getElementById('probeHeadline').textContent = `🔬 二分定位 CH${chTxt} · ID ${loTxt}~${midTxt}`;
+    document.getElementById('probeSubline').textContent = `候选范围 [${loTxt}..${hiTxt}]，正在发射前半段 [${loTxt}..${midTxt}]...`;
+    document.getElementById('bsearchTitle').textContent = `🔬 二分第 ${bsState.step}/7 步（CH${chTxt} 候选 ID ${loTxt}~${hiTxt}）`;
+    document.getElementById('bsearchDesc').textContent = `正在批量发射 ID ${loTxt} ~ ${midTxt}，请看灯...`;
+    await fireProbeBurstAndWait(`prange ${bsState.ch} ${bsState.lo} ${bsState.mid}`, myToken);
+    if (myToken !== probeToken) return;
+    document.getElementById('bsearchDesc').textContent =
+      `⚡ 已发射 ID ${loTxt} ~ ${midTxt}！刚才闪光灯亮了吗？`;
+  }
+
+  bsState.firing = false;
+  document.getElementById('btnBsYes').disabled = false;
+  document.getElementById('btnBsNo').disabled = false;
+}
+
+async function answerBinaryId(flashed) {
+  if (!bsState.active || bsState.firing) return;
+  const myToken = ++probeToken;
+
+  if (bsState.phase === 'check_off') {
+    if (flashed) {
+      await finishBinaryIdFound(bsState.ch, 0, myToken);
+      return;
+    }
+    bsState.phase = 'binary';
+    bsState.lo = 1;
+    bsState.hi = 99;
+    bsState.step = 1;
+    await runCurrentBinaryStep(myToken);
+    return;
+  }
+
+  if (flashed) {
+    bsState.hi = bsState.mid;
+  } else {
+    bsState.lo = bsState.mid + 1;
+  }
+
+  if (bsState.lo >= bsState.hi) {
+    await finishBinaryIdFound(bsState.ch, bsState.lo, myToken);
+  } else {
+    bsState.step++;
+    await runCurrentBinaryStep(myToken);
+  }
+}
+
+async function retestBinaryStep() {
+  if (!bsState.active || bsState.firing) return;
+  const myToken = ++probeToken;
+  await runCurrentBinaryStep(myToken);
+}
+
+async function switchBinaryChannel(delta) {
+  if (!bsState.active || bsState.firing) return;
+  const myToken = ++probeToken;
+  let ch = bsState.ch + delta;
+  if (ch < 1) ch = 32;
+  if (ch > 32) ch = 1;
+  probeLastCh = ch;
+  await beginBinaryIdSearch(ch, true, myToken);
+}
+
+async function finishBinaryIdFound(ch, id, myToken) {
+  bsState.active = false;
+  document.getElementById('bsearchBox').style.display = 'none';
+  probeLastCh = ch;
+  probeLockedId = id;
+  devState.ch = ch;
+  devState.id = id;
+  document.getElementById('probeId').value = id;
+  renderState();
+  updateProbeVerifyUi(ch, id);
+
+  const chTxt = String(ch).padStart(2, '0');
+  const idTxt = id === 0 ? 'OFF' : String(id).padStart(2, '0');
+  document.getElementById('probeHeadline').textContent = `🎉 成功锁定 CH${chTxt} / ID ${idTxt}！`;
+  document.getElementById('probeSubline').textContent = '正在单发确认并同步主控参数（闪光灯将最后确认闪光一次）...';
+  await fireProbeBurstAndWait(`probe ${ch} ${id === 0 ? 'OFF' : id}`, myToken);
+  document.getElementById('probeSubline').textContent =
+    `已自动同步 CH${chTxt} / ID ${idTxt} 到单灯控制与热靴同步！`;
+}
+
+async function nudgeProbeCh(delta) {
+  probeRunning = false;
+  bsState.active = false;
+  document.getElementById('bsearchBox').style.display = 'none';
+  const myToken = ++probeToken;
+  document.getElementById('btnProbeStart').textContent = '🔍 开始逐频道寻灯';
+  let ch = probeLastCh + delta;
+  if (ch < 1) ch = 32;
+  if (ch > 32) ch = 1;
+  const idArg = probeLockedId === 0 ? 'OFF' : String(probeLockedId);
+  updateProbeVerifyUi(ch, probeLockedId);
+  devState.ch = ch;
+  devState.id = probeLockedId;
+  renderState();
+  const chTxt = String(ch).padStart(2, '0');
+  document.getElementById('probeLiveBox').style.display = 'block';
+  document.getElementById('probeHeadline').textContent = `⚡ 单次试闪验证：CH${chTxt} / ID ${idArg}`;
+  document.getElementById('probeSubline').textContent = `正在发射验证包 · 请观察闪光灯是否闪光`;
+  await fireProbeBurstAndWait(`probe ${ch} ${idArg}`, myToken);
+}
+
+async function saveProbedToTargets() {
+  const idArg = probeLockedId === 0 ? 'OFF' : String(probeLockedId);
+  await sendCmd(`tadd ${probeLastCh} ${idArg}`, false);
+  lastNt = -1;
+  setTimeout(refreshTargets, 250);
+}
+
+initPills();
+</script>
+</body>
+</html>

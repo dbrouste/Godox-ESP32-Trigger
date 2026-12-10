@@ -2,7 +2,7 @@
 
 ## Environnement de développement
 
-Le firmware utilise exclusivement **ESP-IDF v5.5.5**. Activez cet environnement, puis compilez selon le README principal.
+La cible S3 utilise **ESP-IDF v5.5.5**. La variante C3 documente une compilation avec ESP-IDF 5.5.x (exemple 5.5.4). Voir les commandes C3 du README. Activez cet environnement, puis compilez selon le README principal.
 
 Le conteneur de développement est basé sur une image de la même version. Il peut compiler le firmware ; la radio et l'écran e-paper nécessitent le matériel réel.
 
@@ -25,6 +25,14 @@ Les tests sur hôte Windows utilisent PowerShell, TinyCC natif pour Windows, Pyt
 Ce script compile le véritable code C du protocole, du DSP, de l'interface, des caches et des files de réception. Il génère une DLL dans `artifacts/`, puis exécute les tests de régression Python. Le modèle de file Win32 utilise l'API Windows ; la suite complète doit donc être exécutée sous Windows.
 
 Le total de **116 tests** correspond à l'environnement de développement v0.6.5. Si le dépôt de recherche externe facultatif n'a pas été récupéré, les tests comparatifs correspondants sont signalés `skipped`.
+
+La variante C3 ajoute des tests C sur hôte de la console USB (attente et déconnexion) et des diagnostics JSON distants. Sans hôte USB, la console doit céder le CPU pour éviter le déclenchement du watchdog. Ces tests sont intégrés au script PowerShell ci-dessus. Pour les diagnostics de reconnexion Web :
+
+```sh
+node tests/test_web_diagnostics.js
+```
+
+Les champs JSON `reset`, `up`, `err`, `cmd_err` et `fault` indiquent respectivement la cause de réinitialisation, le temps de fonctionnement en millisecondes, l'erreur de tâche, l'erreur d'acceptation de commande et le défaut RF. Une reconnexion Web n'est considérée comme un redémarrage que si le temps de fonctionnement recule.
 
 Vous pouvez vérifier les formes d'onde intégrées et la reproductibilité des images de l'interface :
 

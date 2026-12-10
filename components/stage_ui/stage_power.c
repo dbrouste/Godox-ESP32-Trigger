@@ -2,8 +2,12 @@
  * Waveshare ESP32-S3-Touch-ePaper-1.54: BAT_Control GPIO17, active high.
  * See official schematic and pinned port_power.cpp BoardPower_VBAT_ON().
  */
-#include "driver/gpio.h"
 #include "stage_board.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if !defined(ESP_PLATFORM) || (CONFIG_IDF_TARGET_ESP32S3 && CONFIG_STAGE_UI_ENABLED)
+#include "driver/gpio.h"
 #ifdef ESP_PLATFORM
 #include "driver/rtc_io.h"
 #endif
@@ -31,3 +35,6 @@ esp_err_t stage_board_power_init(void) {
 #endif
     return err;
 }
+#else
+esp_err_t stage_board_power_init(void) { return ESP_OK; }
+#endif

@@ -28,7 +28,7 @@ static uint32_t seal(joint_header_t h) {
 }
 static esp_err_t open_joint(const esp_partition_t *p, joint_header_t *h) {
     const void *base;
-    esp_err_t e = esp_partition_mmap(p, 0, 0x200000, ESP_PARTITION_MMAP_DATA, &base, &mapping);
+    esp_err_t e = esp_partition_mmap(p, 0, p->size, ESP_PARTITION_MMAP_DATA, &base, &mapping);
     if (e != ESP_OK)
         return e;
     mapped = base;
@@ -55,9 +55,11 @@ esp_err_t joint_cache_prepare(const stage_target_t *t, unsigned n, uint32_t *wor
             return ESP_ERR_INVALID_ARG;
         h.targets[i] = (stage_target_t){t[i].ch, t[i].id, 0};
     }
+    size_t bytes = 4096 + n * GODOX_DSP_WORDS * 4;
+    size_t erase_bytes = (bytes + 4095) & ~4095u;
     const esp_partition_t *p =
         esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x41, "joint_cache");
-    if (!p || p->size < 0x200000)
+    if (!p || p->size < 0x100000 || p->size < erase_bytes)
         return ESP_ERR_NOT_FOUND;
     if (esp_partition_read(p, 0, &old, sizeof(old)) == ESP_OK && old.magic == h.magic &&
         old.version == h.version && old.count == n && old.seal == seal(old) &&
@@ -65,9 +67,8 @@ esp_err_t joint_cache_prepare(const stage_target_t *t, unsigned n, uint32_t *wor
         return ESP_OK;
     if (progress && !progress(0, n + 1))
         return ESP_ERR_INVALID_STATE;
-    size_t bytes = 4096 + n * GODOX_DSP_WORDS * 4;
     esp_task_wdt_reset();
-    esp_err_t e = esp_partition_erase_range(p, 0, (bytes + 4095) & ~4095u);
+    esp_err_t e = esp_partition_erase_range(p, 0, erase_bytes);
     esp_task_wdt_reset();
     h.hash = 2166136261u;
     for (unsigned i = 0; i < n && e == ESP_OK; i++) {
