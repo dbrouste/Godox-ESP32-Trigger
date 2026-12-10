@@ -25,12 +25,20 @@ jobs:
             echo 'Unexpected receive code linked'
             exit 1
           fi
+      - name: Report memory layout
+        if: always()
+        shell: bash
+        run: |
+          python tools/report_tx_memory.py tx-arduino/build/Godox-C3-TX-Arduino.map
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: godox-c3-tx-arduino
           path: |
             tx-arduino/build/*.bin
             tx-arduino/build/*.elf
+            tx-arduino/build/*.map
+            tx-arduino/sdkconfig
             tx-arduino/build/flash_args
             tx-arduino/build/bootloader/bootloader.bin
             tx-arduino/build/partition_table/partition-table.bin
