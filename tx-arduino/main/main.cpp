@@ -4,7 +4,7 @@
 #include <string.h>
 #include "godox_tx.h"
 
-static constexpr unsigned BOOT_PIN = 9;
+static constexpr unsigned TRIGGER_BUTTON_PIN = 9;
 static char line[96];
 static size_t used;
 static bool overflow;
@@ -22,7 +22,7 @@ static void command(const char *s) {
 }
 void setup() {
     Serial.begin(115200);
-    pinMode(BOOT_PIN, INPUT_PULLUP);
+    pinMode(TRIGGER_BUTTON_PIN, INPUT_PULLUP);
     delay(300);
     Serial.println("Godox C3 TX Arduino : CH8 ID OFF A 1/128. BOOT/fire = TEST; sync = puissance.");
     command("help");
@@ -39,7 +39,7 @@ void loop() {
         } else if (used + 1 < sizeof(line) && !overflow) line[used++] = c;
         else overflow = true;
     }
-    bool now = digitalRead(BOOT_PIN);
+    bool now = digitalRead(TRIGGER_BUTTON_PIN);
     if (now != previous) { previous = now; changed = millis(); }
     if (now != stable && static_cast<uint32_t>(millis() - changed) >= 30) {
         stable = now;

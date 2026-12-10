@@ -100,3 +100,8 @@ Desktop.ini
 *.sln.docstates
 *.apk
 *.idsig
+
+# PlatformIO local state
+.pio/
+**/sdkconfig.platformio
+**/sdkconfig.platformio.old

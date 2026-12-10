@@ -17,6 +17,22 @@ Le backend radio utilise des fonctions PHY privées, des registres C3 et 128 Kio
 
 Les bibliothèques Arduino réseau et Bluetooth sont désactivées. Le backend initialise brièvement le pilote Wi-Fi pour la calibration, puis utilise la radio directement. Ne pas ajouter `WiFi.begin()` ou du BLE en parallèle.
 
+## VS Code avec PlatformIO
+
+Installer l'extension PlatformIO IDE, sélectionner la branche `feature/c3-tx-only-arduino`, puis ouvrir le dossier **`tx-arduino`** avec **File → Open Folder** (ou PlatformIO → Open Project). Son `platformio.ini` décrit la cible `c3-tx`.
+
+Utiliser **Build**, **Upload**, puis **Monitor** dans PlatformIO. En terminal :
+
+```powershell
+pio run -e c3-tx
+pio run -e c3-tx -t upload
+pio device monitor -b 115200
+```
+
+Le port est détecté automatiquement ; au besoin, ajouter `upload_port = COM6` et `monitor_port = COM6` dans l'environnement. La première compilation télécharge la plateforme pioarduino **55.03.37** (ESP-IDF **5.5.2**) et Arduino **3.3.7**. `framework = espidf` est volontaire : Arduino est fourni par le manifeste de composants, avec `setup()` / `loop()` ; ne pas ajouter une seconde copie avec `framework = arduino`.
+
+Le projet ESP-IDF classique et PlatformIO utilisent des fichiers sdkconfig distincts. Les essais radio restent nécessaires avec la version ESP-IDF fournie par PlatformIO.
+
 ## Compilation sous PowerShell ESP-IDF 5.5.x
 
 Depuis la racine du dépôt, après activation de l'environnement ESP-IDF :
