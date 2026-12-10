@@ -62,7 +62,7 @@ static esp_err_t diagnostic_case(unsigned ch, unsigned id, unsigned group,
                                  unsigned gap, unsigned n, unsigned total,
                                  bool &cancelled) {
     if (abort_probe()) { cancelled = true; return ESP_OK; }
-    Serial.printf("CASE %02u/%u corr=%+d kHz mode=%u gap=%u ms power=1/%u\n",
+    Serial.printf("-----------------------------------------CASE %02u/%u corr=%+d kHz mode=%u gap=%u ms power=1/%u\n",
                   n, total, corr, mode, gap, 1u << power);
     esp_err_t e = godox_tx_configure(ch, id, group, power);
     if (e == ESP_OK) e = godox_tx_set_diagnostics(corr * 1000, mode, gap);
