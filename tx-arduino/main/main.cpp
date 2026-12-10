@@ -51,7 +51,44 @@ static bool probe_pause(unsigned ms) {
     }
     return !abort_probe();
 }
+/* Cycle five manual power levels: up to two missed commands cannot
+ * leave the display at the next requested value. The phase rotates between
+ * coarse frequency blocks so power and trigger mode are not coupled. */
+static unsigned diagnostic_power(unsigned initial, unsigned index, unsigned phase = 0) {
+    return 7 - ((7 - initial + index + phase) % 5);
+}
+static esp_err_t diagnostic_case(unsigned ch, unsigned id, unsigned group,
+                                 unsigned power, int corr, unsigned mode,
+                                 unsigned gap, unsigned n, unsigned total,
+                                 bool &cancelled) {
+    if (abort_probe()) { cancelled = true; return ESP_OK; }
+    Serial.printf("CASE %02u/%u corr=%+d kHz mode=%u gap=%u ms power=1/%u\n",
+                  n, total, corr, mode, gap, 1u << power);
+    esp_err_t e = godox_tx_configure(ch, id, group, power);
+    if (e == ESP_OK) e = godox_tx_set_diagnostics(corr * 1000, mode, gap);
+    if (e != ESP_OK) { result(e); return e; }
+    Serial.printf("SYNC 1/%u : ", 1u << power);
+    e = godox_tx_sync_power();
+    result(e);
+    if (e != ESP_OK) return e;
+    // Give the operator time to read the LCD before the TEST emission.
+    if (!probe_pause(1000)) { cancelled = true; return ESP_OK; }
+    Serial.print("TEST : ");
+    e = godox_tx_fire();
+    result(e);
+    if (e == ESP_OK && !probe_pause(1500)) cancelled = true;
+    return e;
+}
+static void finish_diagnostic(unsigned ch, unsigned id, unsigned group, unsigned power,
+                              esp_err_t e, bool cancelled, unsigned n) {
+    esp_err_t restore = godox_tx_set_diagnostics(-77000, 0, 20);
+    if (restore == ESP_OK) restore = godox_tx_configure(ch, id, group, power);
+    Serial.printf("DIAG %s after %u cases; defaults restored: %s\n",
+                  cancelled ? "aborted" : (e == ESP_OK ? "complete" : "failed"),
+                  n, esp_err_to_name(restore));
+}
 static void diagnose(unsigned ch, unsigned id, unsigned group, unsigned power) {
+    if (power < 3 || power > 7) { result(ESP_ERR_INVALID_ARG); return; }
     esp_err_t e = godox_tx_configure(ch, id, group, power);
     if (e != ESP_OK) { result(e); return; }
     const int corrections[] = {-77, 0, -50, 50, -100, 100, -150, 150, -200, 200, -250, 250};
@@ -59,41 +96,49 @@ static void diagnose(unsigned ch, unsigned id, unsigned group, unsigned power) {
     const unsigned gaps[] = {20, 0, 20, 80, 200};
     unsigned n = 0;
     bool cancelled = false;
-    Serial.printf("DIAG CH%02u ID%02u G%u 1/%u: 60 cases; BOOT=stop\n",
-                  ch, id, group, 1u << power);
+    Serial.printf("DIAG CH%02u ID%02u G%u: 60 cases; power cycle 1/128..1/8; BOOT=stop\n",
+                  ch, id, group);
     for (int corr : corrections) {
-        if (abort_probe()) { cancelled = true; break; }
-        e = godox_tx_set_diagnostics(corr * 1000, 0, 20);
-        if (e != ESP_OK) break;
-        Serial.printf("SYNC corr=%+d kHz\n", corr);
-        e = godox_tx_sync_power();
-        result(e);
-        if (e != ESP_OK) break;
-        if (!probe_pause(400)) { cancelled = true; break; }
-        for (unsigned k = 0; k < 5; k++) {
+        for (unsigned k = 0; k < 5 && !cancelled && e == ESP_OK; k++) {
+            const unsigned p = diagnostic_power(power, n, n / 5);
             if (abort_probe()) { cancelled = true; break; }
-            Serial.printf("CASE %02u/60 corr=%+d kHz mode=%u gap=%u ms\n",
-                          ++n, corr, modes[k], gaps[k]);
-            e = godox_tx_set_diagnostics(corr * 1000, modes[k], gaps[k]);
-            if (e == ESP_OK) e = godox_tx_fire();
-            result(e);
-            if (e != ESP_OK) break;
-            if (!probe_pause(1200)) { cancelled = true; break; }
+            ++n;
+            e = diagnostic_case(ch, id, group, p, corr, modes[k], gaps[k], n, 60, cancelled);
         }
         if (cancelled || e != ESP_OK) break;
     }
-    esp_err_t restore = godox_tx_set_diagnostics(-77000, 0, 20);
-    Serial.printf("DIAG %s after %u cases; defaults restored: %s\n",
-                  cancelled ? "aborted" : (e == ESP_OK ? "complete" : "failed"),
-                  n, esp_err_to_name(restore));
+    finish_diagnostic(ch, id, group, power, e, cancelled, n);
+}
+static void fine(unsigned mode, unsigned gap, unsigned passes) {
+    if (mode > 2 || gap > 1000 || passes < 1 || passes > 2) {
+        result(ESP_ERR_INVALID_ARG); return;
+    }
+    const unsigned ch = 1, id = 0, group = 1, power = 7, total = passes * 21;
+    unsigned n = 0;
+    bool cancelled = false;
+    esp_err_t e = ESP_OK;
+    Serial.printf("FINE CH01 ID OFF A: %u cases, -100..+100 kHz by 10 kHz; BOOT=stop\n", total);
+    for (unsigned pass = 0; pass < passes && !cancelled && e == ESP_OK; pass++) {
+        for (int step = 0; step < 21 && !cancelled && e == ESP_OK; step++) {
+            if (abort_probe()) { cancelled = true; break; }
+            const int corr = pass == 0 ? -100 + 10 * step : 100 - 10 * step;
+            const unsigned p = diagnostic_power(power, n);
+            ++n;
+            e = diagnostic_case(ch, id, group, p, corr, mode, gap, n, total, cancelled);
+        }
+    }
+    finish_diagnostic(ch, id, group, power, e, cancelled, n);
 }
 static void command(const char *s) {
-    unsigned ch, id, group, power, count, mode, gap;
+    unsigned ch, id, group, power, count, mode, gap, passes;
     int correction;
     char tail;
     if (!strcmp(s, "fire")) result(godox_tx_fire());
     else if (!strcmp(s, "sync")) result(godox_tx_sync_power());
     else if (!strcmp(s, "diag")) diagnose(1, 0, 1, 7);
+    else if (!strcmp(s, "fine")) fine(0, 20, 2);
+    else if (sscanf(s, "fine %u %u %u %c", &mode, &gap, &passes, &tail) == 3)
+        fine(mode, gap, passes);
     else if (sscanf(s, "diag %u %u %u %u %c", &ch, &id, &group, &power, &tail) == 4)
         diagnose(ch, id, group, power);
     else if (sscanf(s, "probe %d %u %u %c", &correction, &mode, &gap, &tail) == 3) {
@@ -106,7 +151,7 @@ static void command(const char *s) {
     else if (sscanf(s, "scan %u %u %c", &id, &power, &tail) == 2) scan(id, power);
     else if (sscanf(s, "config %u %u %u %u %c", &ch, &id, &group, &power, &tail) == 4)
         result(godox_tx_configure(ch, id, group, power));
-    else Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | probe CORR_KHZ MODE GAP_MS");
+    else Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS");
 }
 void setup() {
     Serial.begin(115200);

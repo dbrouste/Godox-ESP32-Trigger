@@ -91,16 +91,29 @@ Le test hôte compare les deux chemins sur 256 trames (32 canaux, ID OFF/99, tro
 ## Diagnostic MF12
 
 Sur le flash : CH01, ID OFF, groupe A, r?ception radio, mode manuel, faible puissance.
-Envoyer `diag` pour 60 essais automatiques (12 corrections de -250 ? +250 kHz,
-5 s?quences par fr?quence). Chaque correction commence par SYNC de puissance 1/128.
-Les cas sont affich?s avant ?mission, suivis du r?sultat logiciel; 1,2 s de pause
-permet d'observer le flash. BOOT interrompt le balayage. La correction et la
-s?quence par d?faut sont r?tablies ? la fin, le CH/ID/groupe/puissance restent
-ceux du diagnostic. Aucun acquittement du flash n'est disponible.
+Envoyer `diag` pour 60 essais automatiques (12 corrections de -250 a +250 kHz,
+5 sequences par frequence; numeros de cas historiques conserves).
+Chaque cas envoie SYNC puis TEST, avec une puissance differente parmi 1/128,
+1/64, 1/32, 1/16, 1/8. Pour `diag CH ID GROUP STOP`, STOP (3..7) est le
+point de depart du cycle. Une pause de 1 s apres SYNC permet de lire l'ecran,
+puis une pause de 1,5 s apres TEST permet d'observer l'eclair. BOOT interrompt
+le balayage. A la fin, correction et sequence historiques et puissance de
+depart sont restaurees dans l'ESP32, sans retransmission au flash.
+Les retours ESP_OK ne sont pas des acquittements du flash.
+
+`fine` concentre le diagnostic sur CH01 / ID OFF / A, de -100 a +100 kHz
+par pas de 10 kHz (21 points aller, 21 retour), avec le mode 0 et le delai 20 ms.
+Chaque point teste les deux fonctions, avec cinq puissances cycliques.
+`fine MODE GAP_MS PASSES` permet de choisir une sequence et 1 ou 2 passages.
+Faire les essais a distance et orientation fixes, noter CASE, puissance
+reellement affichee et eclair oui/non; recommencer a une autre distance
+sans changer les autres conditions.
 
 ```text
 diag
-diag 1 0 1 7
+fine
+fine 1 0 1
+fine 2 80 2
 config 1 0 1 7
 probe -77 0 20
 ```
