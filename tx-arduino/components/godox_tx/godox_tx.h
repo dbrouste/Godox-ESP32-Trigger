@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include "esp_err.h"
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
 /* Single caller, task context only. ID 0 means OFF; group 0 means ALL.
  * power_stop=0 is 1/1, 7 is 1/128. Configuration is RAM-only. */
 esp_err_t godox_tx_configure(unsigned channel, unsigned id, unsigned group, unsigned power_stop);
+/* mode 0: original sequence; 1: TEST only; 2: PREPARE then TEST.
+ * gap_ms is the pause between PREPARE and TEST. */
+esp_err_t godox_tx_set_diagnostics(int32_t correction_hz, unsigned mode, unsigned gap_ms);
 esp_err_t godox_tx_fire(void);
 esp_err_t godox_tx_sync_power(void);
 esp_err_t godox_tx_release(void);

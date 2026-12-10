@@ -87,3 +87,27 @@ La cible TX précalcule ses tables Q15/Q14 en Flash (`GODOX_DSP_FLASH_TABLES=1`)
 Après mise à jour, refaire **Build**. Le correctif porte sur les sources ; aucune modification de `sdkconfig` n'est nécessaire. La protection de la SRAM radio reste active. Le workflow conserve le rapport mémoire et les fichiers de placement même en cas d'échec.
 
 Le test hôte compare les deux chemins sur 256 trames (32 canaux, ID OFF/99, trois commandes et une trame de puissance) : même durée et écart maximal autorisé de 1 LSB sur chaque composante I/Q 10 bits.
+
+## Diagnostic MF12
+
+Sur le flash : CH01, ID OFF, groupe A, r?ception radio, mode manuel, faible puissance.
+Envoyer `diag` pour 60 essais automatiques (12 corrections de -250 ? +250 kHz,
+5 s?quences par fr?quence). Chaque correction commence par SYNC de puissance 1/128.
+Les cas sont affich?s avant ?mission, suivis du r?sultat logiciel; 1,2 s de pause
+permet d'observer le flash. BOOT interrompt le balayage. La correction et la
+s?quence par d?faut sont r?tablies ? la fin, le CH/ID/groupe/puissance restent
+ceux du diagnostic. Aucun acquittement du flash n'est disponible.
+
+```text
+diag
+diag 1 0 1 7
+config 1 0 1 7
+probe -77 0 20
+```
+
+`probe CORR_KHZ MODE GAP_MS` m?morise les param?tres radio puis d?clenche une fois.
+Mode 0 = PREPARE, TEST x2, UNPREPARE x2; mode 1 = TEST seul;
+mode 2 = PREPARE, pause configurable, TEST seul. Les r?p?titions RF internes
+restent inchang?es. `sync` permet de tester la puissance avec la correction
+courante; `probe -77 0 20` r?tablit les valeurs historiques et ?met un TEST.
+La correction est limit?e ? +/-250 kHz, les d?lais ? 1000 ms.

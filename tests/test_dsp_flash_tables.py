@@ -17,6 +17,7 @@ class FlashTableTests(unittest.TestCase):
                 subprocess.run(['gcc', '-O3', '-std=c11', '-Wall', '-Wextra', '-Werror',
                     '-DESP_PLATFORM', '-DGODOX_DSP_FLASH_TABLES=' + str(flash),
                     '-Dgodox_dsp_generate=generate_' + name,
+                    '-Dgodox_dsp_generate_corrected=generate_corrected_' + name,
                     '-I' + str(tmp), '-I' + str(ROOT / 'components/godox_waveform/include'),
                     '-c', str(ROOT / 'components/godox_waveform/godox_dsp.c'), '-o', str(obj)], check=True)
                 objects.append(str(obj))
@@ -34,6 +35,7 @@ class FlashTableTests(unittest.TestCase):
 #include "godox_dsp.h"
 bool generate_runtime(const uint8_t *, size_t, int32_t, uint32_t *, uint32_t *);
 bool generate_flash(const uint8_t *, size_t, int32_t, uint32_t *, uint32_t *);
+bool generate_corrected_flash(const uint8_t *, size_t, int32_t, int32_t, uint32_t *, uint32_t *);
 int main(void) {
     void *scratch = mmap((void *)0x3fca0000, 0x10000, PROT_READ|PROT_WRITE,
                         MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE, -1, 0);
@@ -66,6 +68,17 @@ int main(void) {
             }
         }
     }
+    uint8_t raw[10], bits[81];
+    uint32_t wa, wb;
+    assert(godox_short_frame(0, GODOX_TEST, raw, bits));
+    assert(generate_flash(bits, 81, 1000000, a, &wa));
+    assert(generate_corrected_flash(bits, 81, 1000000, -77000, b, &wb));
+    assert(wa == wb && !memcmp(a, b, sizeof a));
+    assert(generate_corrected_flash(bits, 81, 1000000, 0, b, &wb));
+    assert(wa == wb && memcmp(a, b, sizeof a));
+    assert(generate_corrected_flash(bits, 81, 1000000, -250000, b, &wb));
+    assert(generate_corrected_flash(bits, 81, 1000000, 250000, b, &wb));
+    assert(!generate_corrected_flash(bits, 81, 1000000, 250001, b, &wb));
     return munmap(scratch, 0x10000);
 }
 ''')

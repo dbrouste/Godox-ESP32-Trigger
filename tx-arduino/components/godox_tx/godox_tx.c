@@ -8,6 +8,8 @@
 
 static unsigned channel = 8, netid, group = 1, power_stop = 7;
 static bool active;
+static int32_t correction_hz = -77000;
+static unsigned fire_mode, prepare_gap_ms = 20;
 /* Reserved by the C3 backend, excluded from both heap and linker allocations.
  * DSP scratch uses the preceding bank area; output is the playback buffer. */
 static uint32_t *const waveform = (uint32_t *)0x3fcb0000u;
@@ -17,6 +19,13 @@ esp_err_t godox_tx_configure(unsigned ch, unsigned id, unsigned g, unsigned p) {
         return ESP_ERR_INVALID_ARG;
     if (active) return ESP_ERR_INVALID_STATE;
     channel = ch; netid = id; group = g; power_stop = p;
+    return ESP_OK;
+}
+esp_err_t godox_tx_set_diagnostics(int32_t correction, unsigned mode, unsigned gap_ms) {
+    if (correction < -250000 || correction > 250000 || mode > 2 || gap_ms > 1000)
+        return ESP_ERR_INVALID_ARG;
+    if (active) return ESP_ERR_INVALID_STATE;
+    correction_hz = correction; fire_mode = mode; prepare_gap_ms = gap_ms;
     return ESP_OK;
 }
 static esp_err_t begin(int32_t *offset) {
@@ -32,7 +41,7 @@ static esp_err_t begin(int32_t *offset) {
 }
 static esp_err_t transmit(const uint8_t *bits, size_t count, int32_t offset) {
     uint32_t window, elapsed;
-    if (!godox_dsp_generate(bits, count, offset, waveform, &window))
+    if (!godox_dsp_generate_corrected(bits, count, offset, correction_hz, waveform, &window))
         return ESP_FAIL;
     esp_err_t e = iq_tx_load(waveform, GODOX_DSP_WORDS);
     return e == ESP_OK ? iq_tx_play_bounded(window, &elapsed) : e;
@@ -53,12 +62,14 @@ esp_err_t godox_tx_fire(void) {
     if (e != ESP_OK) return finish(e);
     const godox_command_t commands[] = {GODOX_PREPARE, GODOX_TEST, GODOX_TEST,
                                        GODOX_UNPREPARE, GODOX_UNPREPARE};
-    const unsigned gaps[] = {20, 2, 20, 2, 0};
-    for (unsigned k = 0; k < 5 && e == ESP_OK; k++) {
+    const unsigned gaps[] = {prepare_gap_ms, 2, 20, 2, 0};
+    unsigned start = fire_mode == 1 ? 1 : 0;
+    unsigned end = fire_mode == 0 ? 5 : 2;
+    for (unsigned k = start; k < end && e == ESP_OK; k++) {
         uint8_t bytes[GODOX_FRAME_BYTES], bits[GODOX_FRAME_BITS];
         if (!godox_short_frame(netid, commands[k], bytes, bits)) { e = ESP_FAIL; break; }
         e = transmit(bits, sizeof(bits), offset);
-        if (e == ESP_OK && gaps[k]) vTaskDelay(pdMS_TO_TICKS(gaps[k]));
+        if (e == ESP_OK && k + 1 < end && gaps[k]) vTaskDelay(pdMS_TO_TICKS(gaps[k]));
     }
     return finish(e);
 }

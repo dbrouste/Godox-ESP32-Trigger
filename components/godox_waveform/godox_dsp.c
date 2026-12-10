@@ -32,8 +32,9 @@ static bool dsp_tables_ready;
 #else
 static float fr[792], fi[792], sr[806], si[806];
 #endif
-bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
-                        uint32_t words[GODOX_DSP_WORDS], uint32_t *window_us) {
+static bool generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
+                     int32_t correction_hz, uint32_t words[GODOX_DSP_WORDS], uint32_t *window_us) {
+    if (correction_hz < -250000 || correction_hz > 250000) return false;
     if (!bits || !words || !window_us || (bit_count != 81 && bit_count != 97) ||
         offset_hz % 500000 || offset_hz < -2500000 || offset_hz > 2500000)
         return false;
@@ -86,8 +87,8 @@ bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz
         sq_i[n] = (int16_t)((acc_i + 32768) >> 16);
     }
     /* Compensate measured +31.7 ppm (+77 kHz @ 2.4245 GHz) crystal offset on C3 SuperMini. */
-    const int32_t freq_hz = offset_hz - 77000;
-    const uint32_t mix_step = (uint32_t)(int32_t)(((int64_t)freq_hz << 32) / 40000000LL);
+    const int32_t freq_hz = offset_hz + correction_hz;
+    const uint32_t mix_step = (uint32_t)(int32_t)(((int64_t)freq_hz * 4294967296LL) / 40000000LL);
     uint32_t mix_phase = 0;
     const size_t trim = bit_count == 97 ? 160 : 0, guard = bit_count == 97 ? 80 : 320;
     const size_t length = ns * 20 - 2 * trim;
@@ -102,9 +103,10 @@ bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz
         if (centre >= 12 && centre + 12 < (int)ns) {
             const int16_t *pr = sq_r + (centre - 12);
             const int16_t *pi = sq_i + (centre - 12);
-            const int16_t *ps = sinc_q14 + (sub + 480);
-            for (int m = 0; m < 25; m++, ps -= 20) {
-                int32_t sc = *ps;
+            /* tap = source - k*20 + 240; for sub>0 the first
+             * tap is outside [0,480] and must contribute zero. */
+            for (int m = sub ? 1 : 0; m < 25; m++) {
+                int32_t sc = sinc_q14[480 + sub - 20 * m];
                 acc_r += (int32_t)pr[m] * sc;
                 acc_i += (int32_t)pi[m] * sc;
             }
@@ -139,6 +141,7 @@ bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz
         words[n + guard] = ((uint32_t)ri & 1023u) | (((uint32_t)rq & 1023u) << 10);
     }
 #else
+    if (correction_hz != 0) return false;
     const double tau = 6.2831853071795864769;
     double phase = 0;
     for (size_t n = 0; n < nf; n++) {
@@ -199,4 +202,19 @@ bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz
      * This new envelope and RF timing require board validation. */
     *window_us = bit_count == 97 ? 398 : 380;
     return true;
+}
+
+bool godox_dsp_generate_corrected(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
+                                  int32_t correction_hz, uint32_t words[GODOX_DSP_WORDS],
+                                  uint32_t *window_us) {
+    return generate(bits, bit_count, offset_hz, correction_hz, words, window_us);
+}
+
+bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
+                        uint32_t words[GODOX_DSP_WORDS], uint32_t *window_us) {
+#if defined(ESP_PLATFORM) && CONFIG_IDF_TARGET_ESP32C3
+    return generate(bits, bit_count, offset_hz, -77000, words, window_us);
+#else
+    return generate(bits, bit_count, offset_hz, 0, words, window_us);
+#endif
 }

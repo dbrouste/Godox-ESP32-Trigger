@@ -16,7 +16,7 @@ HARNESS = r'''
 #include "freertos/task.h"
 static unsigned calls, loaded, sent, cleanups, fail_at, fail_rate, fail_cleanup;
 static unsigned wifi, delays, keys[16], values[16], groups[16], commands[16];
-static int32_t offset_seen;
+static int32_t offset_seen, correction_seen;
 static uint8_t pending[97];
 static size_t pending_count;
 static unsigned octet(const uint8_t *b) {
@@ -31,12 +31,12 @@ esp_err_t iq_tx_set_sample_rate(uint32_t rate) {
     assert(rate == 40000000); return fail_rate ? ESP_FAIL : ESP_OK;
 }
 esp_err_t iq_tx_deinit(void) { cleanups++; return fail_cleanup ? ESP_FAIL : ESP_OK; }
-bool godox_dsp_generate(const uint8_t *bits, size_t n, int32_t off,
+bool godox_dsp_generate_corrected(const uint8_t *bits, size_t n, int32_t off, int32_t correction,
                          uint32_t words[GODOX_DSP_WORDS], uint32_t *window) {
     (void)words;
     assert(n == 81 || n == 97);
     memcpy(pending, bits, n); pending_count = n;
-    offset_seen = off; *window = n == 81 ? 380 : 398; return true;
+    offset_seen = off; correction_seen = correction; *window = n == 81 ? 380 : 398; return true;
 }
 esp_err_t iq_tx_load(const uint32_t *w, size_t count) {
     (void)w; assert(count == 16128); loaded++;
@@ -69,10 +69,20 @@ int main(void) {
         uint32_t hz; unsigned expected_wifi; int32_t expected_offset;
         assert(godox_channel_plan(ch, &hz, &expected_wifi, &expected_offset));
         assert(wifi == expected_wifi && offset_seen == expected_offset);
-        assert(sent == 5 && cleanups == 1 && delays == 44);
+        assert(sent == 5 && cleanups == 1 && delays == 44 && correction_seen == -77000);
         unsigned expected[] = {0x11, 0x09, 0x09, 0x21, 0x21};
         assert(!memcmp(commands, expected, sizeof expected));
     }
+    reset(); assert(godox_tx_set_diagnostics(250001, 0, 20) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_set_diagnostics(0, 3, 20) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_set_diagnostics(0, 2, 1001) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_set_diagnostics(150000, 1, 0) == ESP_OK);
+    assert(godox_tx_fire() == ESP_OK && sent == 1 && commands[0] == 9 && delays == 0);
+    assert(correction_seen == 150000);
+    reset(); assert(godox_tx_set_diagnostics(-200000, 2, 80) == ESP_OK);
+    assert(godox_tx_fire() == ESP_OK && sent == 2 && commands[0] == 0x11 && commands[1] == 9);
+    assert(delays == 80 && correction_seen == -200000);
+    assert(godox_tx_set_diagnostics(-77000, 0, 20) == ESP_OK);
     reset(); assert(godox_tx_configure(8, 99, 0, 7) == ESP_OK);
     assert(godox_tx_sync_power() == ESP_OK && sent == 10 && cleanups == 1);
     for (unsigned i = 0; i < 10; i++) {
