@@ -1,0 +1,36 @@
+name: C3 TX Arduino
+on:
+  push:
+    branches: [feature/c3-tx-only-arduino]
+  pull_request:
+    paths: ['tx-arduino/**', 'components/godox_protocol/**', 'components/godox_waveform/**', 'third_party/esp32_iq_tx/**', '.github/workflows/c3-tx-arduino.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Arduino on ESP-IDF
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          cd tx-arduino
+          idf.py set-target esp32c3
+          idf.py build
+          python ../tools/check_elf.py build/Godox-C3-TX-Arduino.elf
+          if riscv32-esp-elf-nm build/Godox-C3-TX-Arduino.elf | grep -E 'godox_scan_detect|godox_decode_capture|rf_receiver_init'; then
+            echo 'Unexpected receive code linked'
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godox-c3-tx-arduino
+          path: |
+            tx-arduino/build/*.bin
+            tx-arduino/build/*.elf
+            tx-arduino/build/flash_args
+            tx-arduino/build/bootloader/bootloader.bin
+            tx-arduino/build/partition_table/partition-table.bin

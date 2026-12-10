@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "godox_tx.h"
+#include "godox_protocol.h"
+#include "godox_dsp.h"
+#include "iq_tx.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+static unsigned channel = 8, netid, group = 1, power_stop = 7;
+static bool active;
+/* Reserved by the C3 backend, excluded from both heap and linker allocations.
+ * DSP scratch uses the preceding bank area; output is the playback buffer. */
+static uint32_t *const waveform = (uint32_t *)0x3fcb0000u;
+
+esp_err_t godox_tx_configure(unsigned ch, unsigned id, unsigned g, unsigned p) {
+    if (ch < 1 || ch > 32 || id > 99 || g > 5 || p > 7)
+        return ESP_ERR_INVALID_ARG;
+    if (active) return ESP_ERR_INVALID_STATE;
+    channel = ch; netid = id; group = g; power_stop = p;
+    return ESP_OK;
+}
+static esp_err_t begin(int32_t *offset) {
+    uint32_t hz;
+    unsigned wifi;
+    if (active) return ESP_ERR_INVALID_STATE;
+    if (!godox_channel_plan(channel, &hz, &wifi, offset)) return ESP_ERR_INVALID_ARG;
+    const iq_tx_config_t cfg = {.channel = wifi, .rf_backoff_qdb = 12};
+    esp_err_t e = iq_tx_init(&cfg);
+    if (e != ESP_OK) return e;
+    active = true;
+    return iq_tx_set_sample_rate(40000000);
+}
+static esp_err_t transmit(const uint8_t *bits, size_t count, int32_t offset) {
+    uint32_t window, elapsed;
+    if (!godox_dsp_generate(bits, count, offset, waveform, &window))
+        return ESP_FAIL;
+    esp_err_t e = iq_tx_load(waveform, GODOX_DSP_WORDS);
+    return e == ESP_OK ? iq_tx_play_bounded(window, &elapsed) : e;
+}
+esp_err_t godox_tx_release(void) {
+    if (!active) return ESP_OK;
+    esp_err_t e = iq_tx_deinit();
+    if (e == ESP_OK) active = false;
+    return e;
+}
+static esp_err_t finish(esp_err_t e) {
+    esp_err_t cleanup = godox_tx_release();
+    return e == ESP_OK ? cleanup : e;
+}
+esp_err_t godox_tx_fire(void) {
+    int32_t offset;
+    esp_err_t e = begin(&offset);
+    if (e != ESP_OK) return finish(e);
+    const godox_command_t commands[] = {GODOX_PREPARE, GODOX_TEST, GODOX_TEST,
+                                       GODOX_UNPREPARE, GODOX_UNPREPARE};
+    const unsigned gaps[] = {20, 2, 20, 2, 0};
+    for (unsigned k = 0; k < 5 && e == ESP_OK; k++) {
+        uint8_t bytes[GODOX_FRAME_BYTES], bits[GODOX_FRAME_BITS];
+        if (!godox_short_frame(netid, commands[k], bytes, bits)) { e = ESP_FAIL; break; }
+        e = transmit(bits, sizeof(bits), offset);
+        if (e == ESP_OK && gaps[k]) vTaskDelay(pdMS_TO_TICKS(gaps[k]));
+    }
+    return finish(e);
+}
+esp_err_t godox_tx_sync_power(void) {
+    int32_t offset;
+    esp_err_t e = begin(&offset);
+    if (e != ESP_OK) return finish(e);
+    /* Same property keys as stage_cache_plan: manual mode, then attenuation. */
+    for (unsigned g = group ? group : 1; g <= (group ? group : 5) && e == ESP_OK; g++) {
+        for (unsigned k = 0; k < 2 && e == ESP_OK; k++) {
+            uint8_t bytes[GODOX_PROPERTY_BYTES], bits[GODOX_PROPERTY_BITS];
+            if (!godox_property_frame(netid, g, k ? 0xbc : 0xb1,
+                                      k ? power_stop * 10 : 1, bytes, bits)) {
+                e = ESP_FAIL; break;
+            }
+            e = transmit(bits, sizeof(bits), offset);
+            if (e == ESP_OK) vTaskDelay(pdMS_TO_TICKS(20));
+        }
+    }
+    return finish(e);
+}

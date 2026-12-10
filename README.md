@@ -1,5 +1,7 @@
 # Godox-ESP32-Trigger — ESP32-C3 / ESP32-S3
 
+**Cible émission seule ESP32-C3 avec Arduino : [tx-arduino/README.md](tx-arduino/README.md).**
+
 Contrôlez des flashs Godox à l'aide d'un ESP32-S3 doté d'un écran e-paper tactile. Le projet prend en charge le déclenchement répété sur un couple canal (CH) / ID et le déclenchement successif de plusieurs couples découverts par analyse des signaux radio présents sur le terrain. L'émission et la réception radio utilisent le matériel intégré à l'ESP32-S3.
 
 Version S3 de référence : **v0.6.5**. Environnement imposé : **ESP-IDF v5.5.5**. Matériel cible : **Waveshare ESP32-S3-ePaper-1.54**, écran tactile 200 × 200 pixels.

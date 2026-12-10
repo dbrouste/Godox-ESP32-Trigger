@@ -1,0 +1,126 @@
+"""Compile the actual TX-only coordinator with a recording RF/DSP backend."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+HARNESS = r'''
+#include <assert.h>
+#include <string.h>
+#include "godox_tx.h"
+#include "godox_protocol.h"
+#include "godox_dsp.h"
+#include "iq_tx.h"
+#include "freertos/task.h"
+static unsigned calls, loaded, sent, cleanups, fail_at, fail_rate, fail_cleanup;
+static unsigned wifi, delays, keys[16], values[16], groups[16], commands[16];
+static int32_t offset_seen;
+static uint8_t pending[97];
+static size_t pending_count;
+static unsigned octet(const uint8_t *b) {
+    unsigned x = 0; for (unsigned i = 0; i < 8; i++) x = (x << 1) | b[i]; return x;
+}
+static void reset(void) {
+    calls = loaded = sent = cleanups = fail_at = fail_rate = fail_cleanup = delays = 0;
+    memset(commands, 0, sizeof commands);
+}
+esp_err_t iq_tx_init(const iq_tx_config_t *c) { wifi = c->channel; calls++; return ESP_OK; }
+esp_err_t iq_tx_set_sample_rate(uint32_t rate) {
+    assert(rate == 40000000); return fail_rate ? ESP_FAIL : ESP_OK;
+}
+esp_err_t iq_tx_deinit(void) { cleanups++; return fail_cleanup ? ESP_FAIL : ESP_OK; }
+bool godox_dsp_generate(const uint8_t *bits, size_t n, int32_t off,
+                         uint32_t words[GODOX_DSP_WORDS], uint32_t *window) {
+    (void)words;
+    assert(n == 81 || n == 97);
+    memcpy(pending, bits, n); pending_count = n;
+    offset_seen = off; *window = n == 81 ? 380 : 398; return true;
+}
+esp_err_t iq_tx_load(const uint32_t *w, size_t count) {
+    (void)w; assert(count == 16128); loaded++;
+    return loaded == fail_at ? ESP_FAIL : ESP_OK;
+}
+esp_err_t iq_tx_play_bounded(uint32_t window, uint32_t *elapsed) {
+    assert(window == (pending_count == 81 ? 380 : 398));
+    assert(octet(pending) == 0xaa);
+    unsigned encoded = 50024 / 100; // ID 99
+    assert(octet(pending + 32) == (encoded >> 8));
+    assert(octet(pending + 40) == (encoded & 255));
+    commands[sent] = octet(pending + 72);
+    if (pending_count == 97) {
+        groups[sent] = octet(pending + 72);
+        keys[sent] = octet(pending + 80);
+        values[sent] = octet(pending + 88);
+    }
+    sent++; *elapsed = window; return ESP_OK;
+}
+void vTaskDelay(TickType_t ticks) { delays += ticks; }
+int main(void) {
+    assert(godox_tx_configure(0, 99, 1, 7) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_configure(33, 99, 1, 7) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_configure(8, 100, 1, 7) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_configure(8, 99, 6, 7) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_configure(8, 99, 1, 8) == ESP_ERR_INVALID_ARG);
+    for (unsigned ch = 1; ch <= 32; ch++) {
+        reset(); assert(godox_tx_configure(ch, 99, 1, 7) == ESP_OK);
+        assert(godox_tx_fire() == ESP_OK);
+        uint32_t hz; unsigned expected_wifi; int32_t expected_offset;
+        assert(godox_channel_plan(ch, &hz, &expected_wifi, &expected_offset));
+        assert(wifi == expected_wifi && offset_seen == expected_offset);
+        assert(sent == 5 && cleanups == 1 && delays == 44);
+        unsigned expected[] = {0x11, 0x09, 0x09, 0x21, 0x21};
+        assert(!memcmp(commands, expected, sizeof expected));
+    }
+    reset(); assert(godox_tx_configure(8, 99, 0, 7) == ESP_OK);
+    assert(godox_tx_sync_power() == ESP_OK && sent == 10 && cleanups == 1);
+    for (unsigned i = 0; i < 10; i++) {
+        assert(groups[i] == 0x0a + i / 2);
+        assert(keys[i] == (i % 2 ? 0xbc : 0xb1));
+        assert(values[i] == (i % 2 ? 70 : 1));
+    }
+    for (unsigned g = 1; g <= 5; g++) for (unsigned p = 0; p <= 7; p++) {
+        reset(); assert(godox_tx_configure(8, 99, g, p) == ESP_OK);
+        assert(godox_tx_sync_power() == ESP_OK && sent == 2);
+        assert(groups[0] == 0x09 + g && values[1] == p * 10);
+    }
+    for (unsigned n = 1; n <= 5; n++) {
+        reset(); fail_at = n;
+        assert(godox_tx_fire() == ESP_FAIL && sent == n - 1 && cleanups == 1);
+        reset(); assert(godox_tx_fire() == ESP_OK); // retry after clean failure
+    }
+    reset(); fail_rate = 1;
+    assert(godox_tx_fire() == ESP_FAIL && sent == 0 && cleanups == 1);
+    reset(); fail_cleanup = 1;
+    assert(godox_tx_fire() == ESP_FAIL);
+    assert(godox_tx_configure(8, 99, 1, 7) == ESP_ERR_INVALID_STATE);
+    fail_cleanup = 0; assert(godox_tx_release() == ESP_OK);
+    assert(godox_tx_configure(8, 99, 1, 7) == ESP_OK);
+    return 0;
+}
+'''
+
+class TxArduinoTests(unittest.TestCase):
+    def test_transmission_and_failure_recovery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / 'harness.c'
+            source.write_text(HARNESS)
+            binary = Path(temp) / 'test'
+            subprocess.run([
+                'gcc', '-std=c11', '-Wall', '-Wextra', '-Werror',
+                '-fsanitize=undefined', '-fno-sanitize-recover=all',
+                '-I' + str(ROOT / 'tx-arduino/components/godox_tx'),
+                '-I' + str(ROOT / 'components/godox_protocol/include'),
+                '-I' + str(ROOT / 'components/godox_waveform/include'),
+                '-I' + str(ROOT / 'third_party/esp32_iq_tx/firmware/include'),
+                '-I' + str(ROOT / 'tests/host/include'),
+                '-I' + str(ROOT / 'tests/host/pipeline_include'),
+                str(source), str(ROOT / 'tx-arduino/components/godox_tx/godox_tx.c'),
+                str(ROOT / 'components/godox_protocol/godox_protocol.c'),
+                '-o', str(binary),
+            ], check=True)
+            subprocess.run([str(binary)], check=True)
+
+if __name__ == '__main__':
+    unittest.main()
