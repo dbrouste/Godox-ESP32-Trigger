@@ -79,3 +79,11 @@ Les tests hôte `tests/test_tx_arduino.py` vérifient les trames transmises, la 
 La correction de quartz de −77 kHz dans `godox_dsp.c` est héritée du SuperMini mesuré par Sakura, pas étalonnée pour toutes les cartes.
 
 Licence GPL-3.0-or-later ; attributions et licences : `../third_party/README.md` et `../LICENSE`.
+
+### Placement mémoire des tables DSP
+
+La cible TX précalcule ses tables Q15/Q14 en Flash (`GODOX_DSP_FLASH_TABLES=1`), ce qui retire 3 074 octets de tables de la RAM statique et leur initialisation au premier envoi. Les autres cibles conservent leur chemin d'origine. Le générateur est `tools/generate_dsp_q15.c`.
+
+Après mise à jour, refaire **Build**. Le correctif porte sur les sources ; aucune modification de `sdkconfig` n'est nécessaire. La protection de la SRAM radio reste active. Le workflow conserve le rapport mémoire et les fichiers de placement même en cas d'échec.
+
+Le test hôte compare les deux chemins sur 256 trames (32 canaux, ID OFF/99, trois commandes et une trame de puissance) : même durée et écart maximal autorisé de 1 LSB sur chaque composante I/Q 10 bits.

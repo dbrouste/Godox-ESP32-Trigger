@@ -20,11 +20,15 @@ static int16_t *const fr_q15 = (int16_t *)0x3fca0000u; /* 800 int16 = 0x0640 */
 static int16_t *const fi_q15 = (int16_t *)0x3fca0680u; /* 800 int16 = 0x0640 */
 static int16_t *const sq_r   = (int16_t *)0x3fca1900u; /* 816 int16 = 0x0660 */
 static int16_t *const sq_i   = (int16_t *)0x3fca1f60u; /* 816 int16 = 0x0660 */
+#if GODOX_DSP_FLASH_TABLES
+#include "dsp_tables_q15.h"
+#else
 static int16_t sin_q15[1024];
 static int16_t pulse_q15[17];
 static int16_t fir_q15[15];
 static int16_t sinc_q14[481];
 static bool dsp_tables_ready;
+#endif
 #else
 static float fr[792], fi[792], sr[806], si[806];
 #endif
@@ -38,6 +42,7 @@ bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz
             return false;
     size_t nf = bit_count * 8 + 16, ns = nf + 14;
 #if defined(ESP_PLATFORM) && CONFIG_IDF_TARGET_ESP32C3
+    #if !GODOX_DSP_FLASH_TABLES
     if (!dsp_tables_ready) {
         const float tauf = 6.283185307f;
         for (int i = 0; i < 1024; i++) {
@@ -52,6 +57,7 @@ bool godox_dsp_generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz
             sinc_q14[i] = (int16_t)lrintf((float)dsp_sinc[i] * 16384.0f);
         dsp_tables_ready = true;
     }
+    #endif
     uint32_t phase_u32 = 0;
     for (size_t n = 0; n < nf; n++) {
         int32_t dev_q15 = 0;
