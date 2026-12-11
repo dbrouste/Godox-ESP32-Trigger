@@ -250,6 +250,84 @@ static bool rf_running, rf_prepare;
 static unsigned rf_count, rf_sent, rf_period;
 static uint32_t rf_due, rf_started;
 static int32_t rf_correction; // independent of normal TX calibration
+/* Independent nonblocking sequences. No modification of saved RF/DSP settings. */
+static unsigned sweep_kind, sweep_step, sweep_cycles, sweep_cycle, sweep_dwell;
+static unsigned sweep_probe, sweep_scale;
+static uint32_t sweep_due, sweep_start;
+static bool sweep_gap;
+static const int32_t sweep_offsets[] = {-250000, -125000, 0, 125000, 250000, 125000, 0, -125000};
+static const uint32_t long_windows[] = {380, 1000, 5000, 20000};
+static const unsigned long_modes[] = {1, 5, 3, 4}; // zero, -1, +1, +2 MHz
+static unsigned long_mode() {
+    return sweep_step == 0 ? 0 : long_modes[(sweep_step-1)%4];
+}
+static uint32_t long_window() {
+    return sweep_step == 0 ? 380 : long_windows[(sweep_step-1)/4];
+}
+static const char *const probe_labels[] = {
+    "PHY no PLAY", "zero IQ", "DC 2412 MHz", "+1 MHz 2413", "+2 MHz 2414", "-1 MHz 2411"
+};
+static void sweep_finish(const char *why) {
+    sweep_kind = 0;
+    Serial.printf("SWEEP %s\n", why);
+}
+static void sweep_label() {
+    if (sweep_kind == 1)
+        Serial.printf("W %u/%u step %u: %lld Hz DSP=%c scale=%u\n", sweep_cycle+1, sweep_cycles,
+                      sweep_step+1, (long long)(2413000000LL+sweep_offsets[sweep_step]),
+                      char('A'+dsp_profile), dsp_scale);
+    else if (sweep_kind == 4) {
+        Serial.printf("V %u/%u step %u/17 r%u %s PLAY=%lu us scale=%u\n",
+                      sweep_cycle+1, sweep_cycles, sweep_step+1, long_mode(),
+                      probe_labels[long_mode()],
+                      (unsigned long)(long_mode() ? long_window() : 0), sweep_scale);
+    } else {
+        unsigned mode = sweep_kind == 2 ? sweep_step : sweep_probe;
+        Serial.printf("R %u/%u r%u %s scale=%u\n", sweep_cycle+1, sweep_cycles,
+                      mode, probe_labels[mode], sweep_scale);
+    }
+}
+static void sweep_begin(unsigned kind, unsigned dwell, unsigned cycles, unsigned probe = 0) {
+    if (dwell < 250 || dwell > 5000 || cycles < 1 || cycles > 10 || probe > 5) {
+        Serial.println("SWEEP invalid: dwell 250..5000 ms, cycles 1..10"); return;
+    }
+    sweep_kind = kind; sweep_dwell = dwell; sweep_cycles = cycles;
+    sweep_step = sweep_cycle = 0; sweep_probe = probe; sweep_scale = dsp_scale;
+    sweep_gap = false; sweep_start = sweep_due = millis();
+    Serial.printf("SWEEP start: %u ms burst interval, s or BOOT to stop\n", kind == 4 ? 150u : 50u);
+    sweep_label();
+}
+static void sweep_tick() {
+    if (!sweep_kind) return;
+    if (digitalRead(TRIGGER_BUTTON_PIN) == LOW) {
+        stable = previous = false; changed = millis();
+        sweep_finish("aborted (BOOT)"); return;
+    }
+    uint32_t now = millis();
+    if (sweep_gap) {
+        if (now - sweep_start < 250) return;
+        sweep_gap = false; sweep_start = sweep_due = now; sweep_label();
+    } else if (now - sweep_start >= sweep_dwell) {
+        unsigned steps = sweep_kind == 1 ? 8 : (sweep_kind == 2 ? 6 : (sweep_kind == 4 ? 17 : 1));
+        if (++sweep_step == steps) {
+            sweep_step = 0;
+            if (++sweep_cycle == sweep_cycles) { sweep_finish("complete"); return; }
+        }
+        sweep_gap = true; sweep_start = now;
+        return;
+    }
+    if (static_cast<int32_t>(now - sweep_due) < 0) return;
+    sweep_due = now + (sweep_kind == 4 ? 150 : 50);
+    esp_err_t e = sweep_kind == 1
+        ? godox_tx_rf_frame(false, sweep_offsets[sweep_step])
+        : sweep_kind == 4
+            ? godox_tx_rf_probe_long(long_mode(), sweep_scale, long_window())
+            : godox_tx_rf_probe(sweep_kind == 2 ? sweep_step : sweep_probe, sweep_scale);
+    if (e != ESP_OK) {
+        Serial.println(esp_err_to_name(e));
+        sweep_finish("failed");
+    }
+}
 static void rf_finish(const char *reason) {
     rf_running = false;
     Serial.printf("RF %s: %u/%u frames, elapsed=%lu ms\n",
@@ -310,14 +388,23 @@ static void command(const char *s) {
     int correction;
     char tail;
     if (!strcmp(s, "rf_stop") || !strcmp(s, "s")) {
-        if (rf_running) rf_finish("stopped");
+        if (sweep_kind) sweep_finish("stopped");
+        else if (rf_running) rf_finish("stopped");
         else Serial.println("RF idle");
         return;
     }
-    if (rf_running) { Serial.println("RF busy; use s"); return; }
+    if (rf_running || sweep_kind) { Serial.println("RF busy; use s"); return; }
     if (strlen(s) == 1 && s[0] >= 'a' && s[0] <= 'd') dsp_select(unsigned(s[0] - 'a'), dsp_scale);
     else if (!strcmp(s, "l")) dsp_status();
     else if (sscanf(s, "l %u %c", &count, &tail) == 1) dsp_select(dsp_profile, count);
+    else if (!strcmp(s, "v")) sweep_begin(4, 1500, 1);
+    else if (sscanf(s, "v %u %u %c", &count, &gap, &tail) == 2) sweep_begin(4, count, gap);
+    else if (!strcmp(s, "w")) sweep_begin(1, 1000, 2);
+    else if (sscanf(s, "w %u %u %c", &count, &gap, &tail) == 2) sweep_begin(1, count, gap);
+    else if (!strcmp(s, "r")) sweep_begin(2, 1000, 2);
+    else if (sscanf(s, "r %u %u %c", &count, &gap, &tail) == 2) sweep_begin(2, count, gap);
+    else if (strlen(s) == 2 && s[0] == 'r' && s[1] >= '0' && s[1] <= '5')
+        sweep_begin(3, 1000, 1, unsigned(s[1]-'0'));
     else if (!strcmp(s, "t")) rf_start(false, 50, 100);
     else if (!strcmp(s, "p")) rf_start(true, 50, 100);
     else if (sscanf(s, "t %u %u %c", &count, &gap, &tail) == 2) rf_start(false, count, gap);
@@ -369,6 +456,8 @@ static void command(const char *s) {
     else if (sscanf(s, "config %u %u %u %u %c", &ch, &id, &group, &power, &tail) == 4)
         result(godox_tx_configure(ch, id, group, power));
     else {
+        Serial.println("v [DWELL_MS CYCLES] = 17-stage long IQ diagnostic (380/1000/5000/20000 us)");
+        Serial.println("w [DWELL_MS CYCLES] = frequency sweep | r [DWELL_MS CYCLES] = PHY/IQ sequence | r0..r5 = individual probe");
         Serial.println("a/b/c/d = DSP profiles | l [1..384] = scale/status | t/p [COUNT PERIOD_MS] | s = stop | f [MHz] | n [SHOTS] = fixed bench");
         Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS | bench [CORR_KHZ [SHOTS]] | reps N [GAP_US] | rf_test COUNT PERIOD_MS | rf_prepare COUNT PERIOD_MS | rf_freq MHZ | rf_stop");
     }
@@ -395,6 +484,7 @@ void loop() {
         } else if (used + 1 < sizeof(line) && !overflow) line[used++] = c;
         else overflow = true;
     }
+    if (sweep_kind) { sweep_tick(); delay(1); return; }
     if (rf_running) { rf_tick(); delay(1); return; }
     bool now = digitalRead(TRIGGER_BUTTON_PIN);
     if (now != previous) { previous = now; changed = millis(); }

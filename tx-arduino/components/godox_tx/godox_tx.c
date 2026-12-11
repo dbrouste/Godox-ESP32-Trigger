@@ -3,6 +3,7 @@
 #include "godox_protocol.h"
 #include "godox_dsp.h"
 #include "iq_tx.h"
+#include <math.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -84,6 +85,39 @@ esp_err_t godox_tx_rf_frame(bool prepare, int32_t correction) {
     if (e == ESP_OK) e = iq_tx_play_bounded_repeated(window, 1, 0, &elapsed);
     return finish(e);
 }
+esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window_us) {
+    if (mode > 5 || scale < 1 || scale > 384 ||
+        window_us < 380 || window_us > 20000) return ESP_ERR_INVALID_ARG;
+    if (active) return ESP_ERR_INVALID_STATE;
+    int32_t offset;
+    esp_err_t e = begin(1, &offset);
+    if (e != ESP_OK) return finish(e);
+    if (mode == 0) return finish(iq_tx_probe_prepare());
+    /* Integer MHz offsets have an exact 40-sample period at 40 MS/s.
+     * Generate once, then reuse; no phase discontinuity within the burst. */
+    const int offsets[] = {0, 0, 0, 1, 2, -1};
+    uint32_t cycle[40];
+    for (unsigned n = 0; n < 40; ++n) {
+        double phase = 6.283185307179586 * offsets[mode] * n / 40.0;
+        int16_t i = mode == 1 ? 0 : (int16_t)lrint(scale * cos(phase));
+        int16_t q = mode == 1 ? 0 : (int16_t)lrint(scale * sin(phase));
+        cycle[n] = iq_tx_pack(i, q);
+    }
+    /* 15360 = 384 complete 40-sample periods, and 60*256 words.
+     * No phase jump at the loop boundary; within the RF SRAM aperture. */
+    const unsigned tone_words = 15360;
+    for (unsigned n = 0; n < tone_words; ++n)
+        waveform[n] = cycle[n % 40];
+    e = iq_tx_load(waveform, tone_words);
+    uint32_t elapsed;
+    if (e == ESP_OK) e = iq_tx_probe_play(window_us, &elapsed);
+    return finish(e);
+}
+
+esp_err_t godox_tx_rf_probe(unsigned mode, unsigned scale) {
+    return godox_tx_rf_probe_long(mode, scale, 380);
+}
+
 esp_err_t godox_tx_fire(void) {
     int32_t offset;
     esp_err_t e = begin(channel, &offset);

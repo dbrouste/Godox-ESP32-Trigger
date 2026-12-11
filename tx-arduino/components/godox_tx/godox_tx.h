@@ -18,6 +18,10 @@ esp_err_t godox_tx_set_test_repeats(unsigned repeats, unsigned gap_us);
 /* RF lab only: CH01 (2413 MHz nominal), ID OFF, one physical copy.
  * Does not change normal trigger configuration. */
 esp_err_t godox_tx_rf_frame(bool prepare, int32_t correction_hz);
+/* RF lab, fixed LO 2412 MHz: 0 prep/no PLAY, 1 zero, 2 DC,
+ * 3 +1 MHz, 4 +2 MHz, 5 -1 MHz. One bounded burst. */
+esp_err_t godox_tx_rf_probe(unsigned mode, unsigned scale);
+esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window_us);
 esp_err_t godox_tx_fire(void);
 esp_err_t godox_tx_sync_power(void);
 esp_err_t godox_tx_release(void);

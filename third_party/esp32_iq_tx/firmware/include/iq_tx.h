@@ -59,6 +59,11 @@ esp_err_t iq_tx_play_bounded(uint32_t window_us, uint32_t *elapsed_us);
  * Other targets return ESP_ERR_NOT_SUPPORTED. Default API remains unchanged. */
 esp_err_t iq_tx_play_bounded_repeated(uint32_t window_us, unsigned repeats,
                                       uint32_t gap_us, uint32_t *elapsed_us);
+/* C3 RF lab: run normal pre-PLAY setup and wait, but never assert PLAY. */
+esp_err_t iq_tx_probe_prepare(void);
+/* C3 lab only, one bounded tone/zero-IQ burst, 380..20000 us.
+ * The caller must load a loop-aligned, phase-continuous waveform. */
+esp_err_t iq_tx_probe_play(uint32_t window_us, uint32_t *elapsed_us);
 iq_tx_status_t iq_tx_status(void);
 
 static inline uint32_t iq_tx_pack(int16_t i, int16_t q)

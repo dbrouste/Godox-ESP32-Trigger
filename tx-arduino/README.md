@@ -223,3 +223,33 @@ Offline FFT from the actual C3 generator (Linux/WSL, no RF):
 
 Run from the repository root. The reported dBc values are relative to each
 profile's own simulated peak, not measured RF power.
+
+### Automatic RF diagnostic sequences
+
+- w : 2 passes of nominal TEST frequencies 2412.750, .875, 2413.000,
+  .125, .250, .125, .000, 2412.875 MHz. DSP profile/scale unchanged.
+- r : 2 passes through r0..r5: full PHY setup without PLAY, zero IQ,
+  constant IQ (2412 MHz), +1 MHz, +2 MHz, -1 MHz. Same LO, DAC rate,
+  backoff and 380 us bounded playback (except r0).
+- w 500 3 / r 500 3 : custom dwell in ms (250..5000), passes (1..10).
+- r0 through r5 : one individual probe stage.
+- s or BOOT : stop. No continuous carrier; bursts start at 50 ms intervals
+  within each stage; 250 ms silent separation. Existing settings preserved.
+
+Observe the waterfall or live spectrum, not accumulated max-hold.
+Use manual RX gain; reduce gain or increase distance if overload is suspected.
+Turn the MF12 off while doing spectral sweeps.
+
+### Long-window IQ test
+
+- v : automatic 17-stage sequence, 1.5 s per stage, one pass.
+- v 2000 2 : 2 s per stage, two passes (same limits as r/w).
+- Stage 1: normal PHY preparation without PLAY. Then, for each PLAY duration
+  380 us, 1 ms, 5 ms and 20 ms: zero IQ, -1 MHz, +1 MHz, +2 MHz.
+- Tone frequencies are nominal 2411, 2413, 2414 MHz with LO at 2412 MHz.
+- 150 ms burst period and 250 ms silent stage separation. s or BOOT aborts
+  between bounded bursts. The MF12 should be off during these RF tests.
+- All tones use a 15360-word phase-continuous loop, 40 MS/s, and selected
+  scale (start at 48). Longer gates allow interrupts and are best-effort.
+- Normal Godox timing is unchanged. Use a fixed RX gain and 16 MS/s
+  centred at 2416 MHz; observe waterfall/live spectrum rather than max hold.

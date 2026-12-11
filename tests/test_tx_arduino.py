@@ -31,6 +31,11 @@ static void reset(void) {
     calls = loaded = sent = cleanups = fail_at = fail_rate = fail_cleanup = delays = 0;
     memset(commands, 0, sizeof commands);
 }
+esp_err_t iq_tx_probe_prepare(void) { return ESP_OK; }
+esp_err_t iq_tx_probe_play(uint32_t window, uint32_t *elapsed) {
+    assert(window >= 380 && window <= 20000);
+    *elapsed = window; return ESP_OK;
+}
 esp_err_t iq_tx_init(const iq_tx_config_t *c) { wifi = c->channel; calls++; return ESP_OK; }
 esp_err_t iq_tx_set_sample_rate(uint32_t rate) {
     assert(rate == 40000000); return fail_rate ? ESP_FAIL : ESP_OK;
@@ -171,7 +176,7 @@ class TxArduinoTests(unittest.TestCase):
                 '-I' + str(ROOT / 'tests/host/pipeline_include'),
                 str(source), str(ROOT / 'tx-arduino/components/godox_tx/godox_tx.c'),
                 str(ROOT / 'components/godox_protocol/godox_protocol.c'),
-                '-o', str(binary),
+                '-lm', '-o', str(binary),
             ], check=True)
             subprocess.run([str(binary)], check=True)
 

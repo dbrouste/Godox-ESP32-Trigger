@@ -219,9 +219,16 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
         int64_t b = esp_timer_get_time();
         REG_WRITE(PLAY, control | BIT(31));
         fence();
+        /* Long diagnostic bursts must not mask interrupts for 20 ms.
+         * Keep the existing short-window timing for normal Godox frames.
+         * Long windows are best-effort wall-clock gates; IRQ latency can
+         * extend them slightly. No other task owns this RF backend. */
+        bool long_probe = window_us > 1000;
+        if (long_probe) portEXIT_CRITICAL(&gate_mux);
         while ((esp_timer_get_time() - b) < window_us) {
-            esp_rom_delay_us(1);
+            esp_rom_delay_us(long_probe ? 10 : 1);
         }
+        if (long_probe) portENTER_CRITICAL(&gate_mux);
         REG_WRITE(PLAY, 0);
         fence();
         portEXIT_CRITICAL(&gate_mux);
@@ -246,6 +253,14 @@ esp_err_t iq_backend_play_bounded_repeated(size_t count, uint32_t window_us,
                                            uint32_t *elapsed_us)
 {
     return start_impl(count, 0, window_us, repeats, gap_us, elapsed_us);
+}
+
+esp_err_t iq_backend_probe_prepare(void)
+{
+    uint32_t elapsed;
+    /* The bounded path with zero repeats executes the same setup and
+     * 350 us settling delay but never writes the PLAY start bit. */
+    return start_impl(16128, 0, 380, 0, 0, &elapsed);
 }
 
 uint32_t iq_backend_playback_register(void)

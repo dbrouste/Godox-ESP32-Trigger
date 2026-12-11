@@ -55,6 +55,17 @@ esp_err_t godox_tx_set_test_repeats(unsigned, unsigned) { return ESP_OK; }
 esp_err_t godox_tx_set_dsp(unsigned profile, unsigned scale) {
     return profile <= 3 && scale >= 1 && scale <= 384 ? ESP_OK : ESP_ERR_INVALID_ARG;
 }
+static std::vector<unsigned> rf_probes;
+static std::vector<unsigned> long_probe_modes, long_probe_windows;
+esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window) {
+    assert(mode <= 5 && scale >= 1 && scale <= 384);
+    long_probe_modes.push_back(mode); long_probe_windows.push_back(window);
+    return ESP_OK;
+}
+esp_err_t godox_tx_rf_probe(unsigned mode, unsigned scale) {
+    assert(mode <= 5 && scale >= 1 && scale <= 384);
+    rf_probes.push_back(mode); return ESP_OK;
+}
 esp_err_t godox_tx_rf_frame(bool prepare, int32_t corr) {
     rf_kind.push_back(prepare); rf_corr.push_back(corr); return ESP_OK;
 }
@@ -88,6 +99,25 @@ int main() {
     command("d"); assert(dsp_profile == 3);
     command("l 385"); assert(dsp_scale == 384);
     command("a"); command("l 48"); assert(dsp_profile == 0 && dsp_scale == 48);
+    command("w 250 1"); assert(sweep_kind == 1);
+    for (unsigned i = 0; i < 20; ++i) { fake_ms += 250; sweep_tick(); }
+    assert(!sweep_kind);
+    command("r 250 1");
+    for (unsigned i = 0; i < 20; ++i) { sweep_tick(); fake_ms += 250; }
+    assert(!sweep_kind && rf_probes.size() == 6);
+    for (unsigned i = 0; i < 6; ++i) assert(rf_probes[i] == i);
+    command("r3"); assert(sweep_kind == 3); command("s"); assert(!sweep_kind);
+    command("v 250 1"); assert(sweep_kind == 4);
+    for (unsigned i = 0; i < 40; ++i) { sweep_tick(); fake_ms += 250; }
+    assert(!sweep_kind && long_probe_modes.size() == 17);
+    assert(long_probe_modes[0] == 0);
+    const unsigned modes[] = {1,5,3,4}, windows[] = {380,1000,5000,20000};
+    for (unsigned i = 1; i < 17; ++i) {
+        assert(long_probe_modes[i] == modes[(i-1)%4]);
+        assert(long_probe_windows[i] == windows[(i-1)/4]);
+    }
+    command("v"); assert(sweep_kind == 4); command("s"); assert(!sweep_kind);
+    rf_corr.clear(); rf_kind.clear(); fake_ms = 0;
     command("diag"); check(60);
     const int expected[]={-77,0,-50,50,-100,100,-150,150,-200,200,-250,250};
     for(unsigned i=0;i<60;i++) assert(synced[i].corr==expected[i/5]*1000);

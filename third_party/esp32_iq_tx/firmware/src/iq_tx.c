@@ -146,6 +146,32 @@ esp_err_t iq_tx_play_bounded(uint32_t window_us, uint32_t *elapsed_us)
     return err;
 }
 
+esp_err_t iq_tx_probe_play(uint32_t window_us, uint32_t *elapsed_us)
+{
+#if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
+    if (!initialized || running || !loaded) return ESP_ERR_INVALID_STATE;
+    if (!elapsed_us || window_us < 380 || window_us > 20000 ||
+        loaded % iq_backend_caps()->loop_alignment_samples)
+        return ESP_ERR_INVALID_ARG;
+    esp_err_t err = iq_backend_play_bounded_repeated(loaded, window_us, 1, 0, elapsed_us);
+    running = periodic = false;
+    return err;
+#else
+    (void)window_us; (void)elapsed_us;
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+esp_err_t iq_tx_probe_prepare(void)
+{
+#if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
+    if (!initialized || running) return ESP_ERR_INVALID_STATE;
+    return iq_backend_probe_prepare();
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
 esp_err_t iq_tx_play_bounded_repeated(uint32_t window_us, unsigned repeats,
                                       uint32_t gap_us, uint32_t *elapsed_us)
 {
