@@ -157,3 +157,30 @@ Les commandes diag/fine gardent leur ancien comportement (BOOT = arret immediat)
 TX_us mesure la duree logicielle complete du tir (pas la latence optique).
 ESP_OK n'est pas un acquittement du flash. A la fin, le benchmark restaure
 les valeurs radio historiques (-77 kHz, mode 0, 3 copies / 900 us).
+
+## Banc RF ESP-SDR (CH01 / ID OFF)
+
+Le mode RF est indépendant de la configuration normale (CH, ID, puissance,
+correction, mode et répétitions). Il réutilise le DSP et le backend radio
+sans changer la modulation ni le backoff RF. Une seule copie physique par
+émission, aucun SYNC, aucune commande associée.
+
+**Éteindre le MF12 avant ce test spectral** : les TEST peuvent déclencher le
+flash de manière répétée. Garder le S3 au même emplacement et au même gain
+que lors de la mesure du X1.
+
+```text
+rf_freq 2413.0
+rf_test 100 100
+rf_prepare 100 100
+rf_stop
+```
+
+- rf_freq MHZ : fréquence nominale CH01, réglable de 2412.75 à 2413.25 MHz
+  (défaut 2413.0, correction 0 Hz). La fréquence physique reste à mesurer.
+- rf_test / rf_prepare COUNT PERIOD_MS : 1 à 1000 émissions, période de
+  départ à départ de 20 à 10000 ms, sous réserve du temps de traitement.
+  100 émissions à 100 ms durent environ 10 s. Aucune rafale de rattrapage.
+- rf_stop ou BOOT arrête entre deux émissions ; les autres commandes sont
+  refusées pendant le test. La console affiche le nombre envoyé et la durée.
+- Pas d'acquittement du flash ; utiliser le SDR pour vérifier les émissions.

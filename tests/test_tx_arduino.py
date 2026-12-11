@@ -15,6 +15,7 @@ HARNESS = r'''
 #include "iq_tx.h"
 #include "freertos/task.h"
 static unsigned calls, loaded, sent, cleanups, fail_at, fail_rate, fail_cleanup;
+static unsigned expected_id = 99;
 static unsigned wifi, delays, keys[16], values[16], groups[16], commands[16], copies[16], gaps_us[16];
 static int32_t offset_seen, correction_seen;
 static uint8_t pending[97];
@@ -45,7 +46,7 @@ esp_err_t iq_tx_load(const uint32_t *w, size_t count) {
 esp_err_t iq_tx_play_bounded(uint32_t window, uint32_t *elapsed) {
     assert(window == (pending_count == 81 ? 380 : 398));
     assert(octet(pending) == 0xaa);
-    unsigned encoded = 50024 / 100; // ID 99
+    unsigned encoded = 50024 / (expected_id + 1);
     assert(octet(pending + 32) == (encoded >> 8));
     assert(octet(pending + 40) == (encoded & 255));
     copies[sent] = 3; gaps_us[sent] = 900;
@@ -58,7 +59,7 @@ esp_err_t iq_tx_play_bounded(uint32_t window, uint32_t *elapsed) {
     sent++; *elapsed = window; return ESP_OK;
 }
 esp_err_t iq_tx_play_bounded_repeated(uint32_t window, unsigned reps, uint32_t gap, uint32_t *elapsed) {
-    assert(pending_count == 81 && octet(pending + 72) == 9);
+    assert(pending_count == 81 && (octet(pending + 72) == 9 || octet(pending + 72) == 0x11));
     esp_err_t e = iq_tx_play_bounded(window, elapsed);
     if (e == ESP_OK) { copies[sent-1] = reps; gaps_us[sent-1] = gap; }
     return e;
@@ -118,6 +119,18 @@ int main(void) {
         assert(godox_tx_sync_power() == ESP_OK && sent == 2);
         assert(groups[0] == 0x09 + g && values[1] == p * 10);
     }
+    reset(); expected_id = 0;
+    assert(godox_tx_rf_frame(false, 250001) == ESP_ERR_INVALID_ARG && calls == 0);
+    assert(godox_tx_rf_frame(false, 0) == ESP_OK);
+    assert(wifi == 1 && offset_seen == 1000000 && correction_seen == 0);
+    assert(sent == 1 && copies[0] == 1 && commands[0] == 9 && cleanups == 1);
+    reset(); assert(godox_tx_rf_frame(true, -20000) == ESP_OK);
+    assert(sent == 1 && copies[0] == 1 && commands[0] == 0x11 && correction_seen == -20000);
+    reset(); fail_at = 1; assert(godox_tx_rf_frame(false, 0) == ESP_FAIL);
+    assert(sent == 0 && cleanups == 1);
+    reset(); expected_id = 99;
+    assert(godox_tx_fire() == ESP_OK && sent == 5 && correction_seen == -77000);
+    assert(copies[0] == 3 && copies[1] == 3);
     for (unsigned n = 1; n <= 5; n++) {
         reset(); fail_at = n;
         assert(godox_tx_fire() == ESP_FAIL && sent == n - 1 && cleanups == 1);

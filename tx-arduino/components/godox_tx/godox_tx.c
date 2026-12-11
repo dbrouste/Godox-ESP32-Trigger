@@ -35,11 +35,11 @@ esp_err_t godox_tx_set_test_repeats(unsigned repeats, unsigned gap_us) {
     test_repeats = repeats; test_gap_us = gap_us;
     return ESP_OK;
 }
-static esp_err_t begin(int32_t *offset) {
+static esp_err_t begin(unsigned ch, int32_t *offset) {
     uint32_t hz;
     unsigned wifi;
     if (active) return ESP_ERR_INVALID_STATE;
-    if (!godox_channel_plan(channel, &hz, &wifi, offset)) return ESP_ERR_INVALID_ARG;
+    if (!godox_channel_plan(ch, &hz, &wifi, offset)) return ESP_ERR_INVALID_ARG;
     const iq_tx_config_t cfg = {.channel = wifi, .rf_backoff_qdb = 12};
     esp_err_t e = iq_tx_init(&cfg);
     if (e != ESP_OK) return e;
@@ -65,9 +65,24 @@ static esp_err_t finish(esp_err_t e) {
     esp_err_t cleanup = godox_tx_release();
     return e == ESP_OK ? cleanup : e;
 }
+esp_err_t godox_tx_rf_frame(bool prepare, int32_t correction) {
+    if (correction < -250000 || correction > 250000) return ESP_ERR_INVALID_ARG;
+    if (active) return ESP_ERR_INVALID_STATE;
+    int32_t offset;
+    esp_err_t e = begin(1, &offset);
+    if (e != ESP_OK) return finish(e);
+    uint8_t bytes[GODOX_FRAME_BYTES], bits[GODOX_FRAME_BITS];
+    uint32_t window, elapsed;
+    if (!godox_short_frame(0, prepare ? GODOX_PREPARE : GODOX_TEST, bytes, bits) ||
+        !godox_dsp_generate_corrected(bits, sizeof(bits), offset, correction, waveform, &window))
+        return finish(ESP_FAIL);
+    e = iq_tx_load(waveform, GODOX_DSP_WORDS);
+    if (e == ESP_OK) e = iq_tx_play_bounded_repeated(window, 1, 0, &elapsed);
+    return finish(e);
+}
 esp_err_t godox_tx_fire(void) {
     int32_t offset;
-    esp_err_t e = begin(&offset);
+    esp_err_t e = begin(channel, &offset);
     if (e != ESP_OK) return finish(e);
     const godox_command_t commands[] = {GODOX_PREPARE, GODOX_TEST, GODOX_TEST,
                                        GODOX_UNPREPARE, GODOX_UNPREPARE};
@@ -84,7 +99,7 @@ esp_err_t godox_tx_fire(void) {
 }
 esp_err_t godox_tx_sync_power(void) {
     int32_t offset;
-    esp_err_t e = begin(&offset);
+    esp_err_t e = begin(channel, &offset);
     if (e != ESP_OK) return finish(e);
     /* Same property keys as stage_cache_plan: manual mode, then attenuation. */
     for (unsigned g = group ? group : 1; g <= (group ? group : 5) && e == ESP_OK; g++) {

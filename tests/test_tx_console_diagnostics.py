@@ -31,7 +31,9 @@ extern unsigned abort_after, fired;
 inline int digitalRead(unsigned) { return fired >= abort_after ? LOW : 1; }
 inline void pinMode(unsigned, unsigned) {}
 inline void delay(unsigned) {}
-inline uint32_t millis() { return 0; }
+extern uint32_t fake_ms;
+inline uint32_t millis() { return fake_ms; }
+inline uint32_t micros() { return fake_ms * 1000; }
 inline const char* esp_err_to_name(esp_err_t) { return "status"; }
 """)
             source = tmp / "test.cpp"
@@ -41,11 +43,18 @@ inline const char* esp_err_to_name(esp_err_t) { return "status"; }
 #include <climits>
 #include "main.cpp"
 FakeSerial Serial;
+uint32_t fake_ms;
 unsigned abort_after = UINT_MAX, fired = 0;
 struct Case { unsigned ch,id,group,power,mode,gap; int corr; };
 static Case current;
 static std::vector<Case> synced, tested;
 static bool fail_sync;
+static std::vector<int32_t> rf_corr;
+static std::vector<bool> rf_kind;
+esp_err_t godox_tx_set_test_repeats(unsigned, unsigned) { return ESP_OK; }
+esp_err_t godox_tx_rf_frame(bool prepare, int32_t corr) {
+    rf_kind.push_back(prepare); rf_corr.push_back(corr); return ESP_OK;
+}
 esp_err_t godox_tx_configure(unsigned ch,unsigned id,unsigned group,unsigned power) {
     if (ch < 1 || ch > 32 || id > 99 || group > 5 || power > 7) return ESP_ERR_INVALID_ARG;
     current.ch=ch; current.id=id; current.group=group; current.power=power; return ESP_OK;
@@ -85,6 +94,17 @@ int main() {
     reset(); abort_after=UINT_MAX; fail_sync=true; command("fine");
     assert(synced.size()==1 && tested.empty());
     reset(); fail_sync=false; command("diag 1 0 1 2"); assert(synced.empty());
+    command("rf_freq 2413.02"); command("rf_test 3 100");
+    assert(rf_running); rf_tick(); assert(rf_kind.size()==1 && !rf_kind[0] && rf_corr[0]==20000);
+    fake_ms=99; rf_tick(); assert(rf_kind.size()==1);
+    fake_ms=100; rf_tick(); assert(rf_kind.size()==2);
+    command("fire"); assert(tested.empty());
+    fake_ms=200; rf_tick(); assert(rf_kind.size()==3 && !rf_running);
+    command("rf_prepare 2 100"); rf_tick(); assert(rf_kind.back());
+    command("rf_stop"); fake_ms=400; rf_tick(); assert(rf_kind.size()==4 && !rf_running);
+    command("rf_test 0 100"); assert(!rf_running);
+    command("rf_freq 2414"); assert(rf_correction==20000);
+    command("rf_test 2 100"); abort_after=0; rf_tick(); assert(!rf_running && rf_kind.size()==4);
 }
 """)
             binary = tmp / "test"

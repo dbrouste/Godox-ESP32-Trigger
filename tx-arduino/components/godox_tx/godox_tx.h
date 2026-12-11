@@ -2,6 +2,7 @@
 #pragma once
 #include "esp_err.h"
 #include <stdint.h>
+#include <stdbool.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -13,6 +14,9 @@ esp_err_t godox_tx_configure(unsigned channel, unsigned id, unsigned group, unsi
 esp_err_t godox_tx_set_diagnostics(int32_t correction_hz, unsigned mode, unsigned gap_ms);
 /* Only TEST bursts are affected; PREPARE, UNPREPARE and power retain 3 copies. */
 esp_err_t godox_tx_set_test_repeats(unsigned repeats, unsigned gap_us);
+/* RF lab only: CH01 (2413 MHz nominal), ID OFF, one physical copy.
+ * Does not change normal trigger configuration. */
+esp_err_t godox_tx_rf_frame(bool prepare, int32_t correction_hz);
 esp_err_t godox_tx_fire(void);
 esp_err_t godox_tx_sync_power(void);
 esp_err_t godox_tx_release(void);

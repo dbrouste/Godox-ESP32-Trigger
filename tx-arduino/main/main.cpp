@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "godox_tx.h"
 #include "bench_feedback.h"
 
@@ -233,11 +234,66 @@ static void benchmark(bool single, int correction, unsigned shots) {
                   n, esp_err_to_name(restore));
     benchmark_summary(stats, n, corrections, single, correction, shots);
 }
+/* RF lab runs one frame per loop; normal commands and BOOT fire are
+ * inhibited while it runs. Stop is processed between bounded RF calls. */
+static bool rf_running, rf_prepare;
+static unsigned rf_count, rf_sent, rf_period;
+static uint32_t rf_due, rf_started;
+static int32_t rf_correction; // independent of normal TX calibration
+static void rf_finish(const char *reason) {
+    rf_running = false;
+    Serial.printf("RF %s: %u/%u frames, elapsed=%lu ms\n",
+                  reason, rf_sent, rf_count, (unsigned long)(millis() - rf_started));
+}
+static void rf_start(bool prepare, unsigned count, unsigned period) {
+    if (count < 1 || count > 1000 || period < 20 || period > 10000) {
+        result(ESP_ERR_INVALID_ARG); return;
+    }
+    rf_prepare = prepare; rf_count = count; rf_sent = 0; rf_period = period;
+    rf_started = rf_due = millis(); rf_running = true;
+    Serial.printf("RF %s CH01 ID OFF freq=%lld Hz copies=1 count=%u period=%u ms; rf_stop or BOOT to stop\n",
+                  prepare ? "PREPARE" : "TEST", (long long)(2413000000LL + rf_correction), count, period);
+}
+static void rf_tick() {
+    if (!rf_running) return;
+    if (digitalRead(TRIGGER_BUTTON_PIN) == LOW) {
+        stable = previous = false; changed = millis();
+        rf_finish("aborted (BOOT)"); return;
+    }
+    const uint32_t now = millis();
+    if (static_cast<int32_t>(now - rf_due) < 0) return;
+    // Start-to-start spacing, no catch-up burst if the RF call overruns.
+    rf_due = now + rf_period;
+    esp_err_t e = godox_tx_rf_frame(rf_prepare, rf_correction);
+    if (e != ESP_OK) { result(e); rf_finish("failed"); return; }
+    if (++rf_sent == rf_count) rf_finish("complete");
+}
 static void command(const char *s) {
     unsigned ch, id, group, power, count, mode, gap, passes, reps, shots;
     int correction;
     char tail;
-    if (!strcmp(s, "fire")) result(godox_tx_fire());
+    if (!strcmp(s, "rf_stop")) {
+        if (rf_running) rf_finish("stopped");
+        else Serial.println("RF idle");
+        return;
+    }
+    if (rf_running) { Serial.println("RF busy; use rf_stop"); return; }
+    if (sscanf(s, "rf_test %u %u %c", &count, &gap, &tail) == 2)
+        rf_start(false, count, gap);
+    else if (sscanf(s, "rf_prepare %u %u %c", &count, &gap, &tail) == 2)
+        rf_start(true, count, gap);
+    else if (!strncmp(s, "rf_freq ", 8)) {
+        char *end;
+        double mhz = strtod(s + 8, &end);
+        if (end == s + 8 || *end || !(mhz >= 2412.75 && mhz <= 2413.25)) {
+            result(ESP_ERR_INVALID_ARG); return;
+        }
+        double hz = (mhz - 2413.0) * 1000000.0;
+        rf_correction = static_cast<int32_t>(hz + (hz >= 0 ? 0.5 : -0.5));
+        Serial.printf("RF frequency=%lld Hz correction=%ld Hz\n",
+                      (long long)(2413000000LL + rf_correction), (long)rf_correction);
+    }
+    else if (!strcmp(s, "fire")) result(godox_tx_fire());
     else if (!strcmp(s, "sync")) result(godox_tx_sync_power());
     else if (!strcmp(s, "diag")) diagnose(1, 0, 1, 7);
     else if (!strcmp(s, "bench")) benchmark(false, 0, 3);
@@ -264,7 +320,7 @@ static void command(const char *s) {
     else if (sscanf(s, "scan %u %u %c", &id, &power, &tail) == 2) scan(id, power);
     else if (sscanf(s, "config %u %u %u %u %c", &ch, &id, &group, &power, &tail) == 4)
         result(godox_tx_configure(ch, id, group, power));
-    else Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS | bench [CORR_KHZ [SHOTS]] | reps N [GAP_US]");
+    else Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS | bench [CORR_KHZ [SHOTS]] | reps N [GAP_US] | rf_test COUNT PERIOD_MS | rf_prepare COUNT PERIOD_MS | rf_freq MHZ | rf_stop");
 }
 void setup() {
     Serial.begin(115200);
@@ -288,6 +344,7 @@ void loop() {
         } else if (used + 1 < sizeof(line) && !overflow) line[used++] = c;
         else overflow = true;
     }
+    if (rf_running) { rf_tick(); delay(1); return; }
     bool now = digitalRead(TRIGGER_BUTTON_PIN);
     if (now != previous) { previous = now; changed = millis(); }
     if (now != stable && static_cast<uint32_t>(millis() - changed) >= 30) {
