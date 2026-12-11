@@ -107,10 +107,11 @@ static void check(unsigned count) {
         assert(a.corr==b.corr && a.power==b.power && a.mode==b.mode && a.gap==b.gap);
         for (unsigned d=1;d<=3 && d<=i;d++) assert(a.power!=synced[i-d].power);
     }
-    assert(current.corr==-77000 && current.mode==0 && current.gap==20 && current.power==7);
+    assert(current.corr==0 && current.mode==1 && current.gap==20 && current.power==7);
 }
 static void reset() { synced.clear(); tested.clear(); fired=0; }
 int main() {
+    setup(); assert(dsp_profile == 3 && dsp_scale == 48);
     command("b"); assert(dsp_profile == 1 && dsp_scale == 48);
     command("l 384"); assert(dsp_scale == 384);
     command("d"); assert(dsp_profile == 3);

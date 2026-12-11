@@ -20,9 +20,12 @@ static int16_t *const fr_q15 = (int16_t *)0x3fca0000u; /* 800 int16 = 0x0640 */
 static int16_t *const fi_q15 = (int16_t *)0x3fca0680u; /* 800 int16 = 0x0640 */
 static int16_t *const sq_r   = (int16_t *)0x3fca1900u; /* 816 int16 = 0x0660 */
 static int16_t *const sq_i   = (int16_t *)0x3fca1f60u; /* 816 int16 = 0x0660 */
-/* Experimental profiles: bit 0 = scale, bit 1 = Gaussian. Default A
- * preserves the legacy samples. Single caller, same as DSP scratch. */
-static unsigned dsp_profile, dsp_scale = 48;
+/* Profiles: bit 0 = scale, bit 1 = Gaussian. Other targets retain A.
+ * Single caller, same as DSP scratch. */
+#ifndef GODOX_DSP_DEFAULT_PROFILE
+#define GODOX_DSP_DEFAULT_PROFILE 0
+#endif
+static unsigned dsp_profile = GODOX_DSP_DEFAULT_PROFILE, dsp_scale = 48;
 #if GODOX_DSP_FLASH_TABLES
 #include "dsp_tables_q15.h"
 #else

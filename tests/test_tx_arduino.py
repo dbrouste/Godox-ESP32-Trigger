@@ -76,6 +76,18 @@ esp_err_t iq_tx_play_bounded_repeated(uint32_t window, unsigned reps, uint32_t g
 }
 void vTaskDelay(TickType_t ticks) { delays += ticks; }
 int main(void) {
+    /* Cold-start settings must match the successful MF12 test. */
+    expected_id = 0;
+    reset(); assert(godox_tx_fire() == ESP_OK);
+    assert(wifi == 1 && offset_seen == 1000000 && correction_seen == 0);
+    assert(sent == 1 && copies[0] == 1 && commands[0] == 9 && delays == 0);
+    reset(); assert(godox_tx_sync_power() == ESP_OK);
+    assert(sent == 2 && groups[0] == 0x0a && keys[0] == 0xb1 && values[0] == 1);
+    assert(keys[1] == 0xbc && values[1] == 70 && correction_seen == 0);
+    /* Legacy mode remains explicitly selectable for comparison. */
+    expected_id = 99;
+    assert(godox_tx_set_diagnostics(-77000, 0, 20) == ESP_OK);
+    assert(godox_tx_set_test_repeats(3, 900) == ESP_OK);
     assert(godox_tx_set_dsp(3, 384) == ESP_OK && selected_profile == 3 && selected_scale == 384);
     assert(godox_tx_set_dsp(4, 48) == ESP_ERR_INVALID_ARG);
     assert(godox_tx_set_dsp(0, 48) == ESP_OK);

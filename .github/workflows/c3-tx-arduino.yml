@@ -1,7 +1,7 @@
 name: C3 TX Arduino
 on:
   push:
-    branches: [feature/c3-tx-only-arduino]
+    branches: [feature/c3-tx-only-arduino, feature/c3-tx-validated]
   pull_request:
     paths: ['tx-arduino/**', 'components/godox_protocol/**', 'components/godox_waveform/**', 'third_party/esp32_iq_tx/**', '.github/workflows/c3-tx-arduino.yml']
   workflow_dispatch:

@@ -8,6 +8,16 @@ extern "C" {
 #endif
 /* Single caller, task context only. ID 0 means OFF; group 0 means ALL.
  * power_stop=0 is 1/1, 7 is 1/128. Configuration is RAM-only. */
+enum {
+    GODOX_TX_DEFAULT_CHANNEL = 1,
+    GODOX_TX_DEFAULT_PROFILE = 3,
+    GODOX_TX_DEFAULT_SCALE = 48,
+    GODOX_TX_DEFAULT_CORRECTION_HZ = 0,
+    GODOX_TX_DEFAULT_FIRE_MODE = 1,
+    GODOX_TX_DEFAULT_PREPARE_GAP_MS = 20,
+    GODOX_TX_DEFAULT_TEST_REPEATS = 1,
+    GODOX_TX_DEFAULT_TEST_GAP_US = 900
+};
 esp_err_t godox_tx_set_dsp(unsigned profile, unsigned scale);
 esp_err_t godox_tx_configure(unsigned channel, unsigned id, unsigned group, unsigned power_stop);
 /* mode 0: original sequence; 1: TEST only; 2: PREPARE then TEST.

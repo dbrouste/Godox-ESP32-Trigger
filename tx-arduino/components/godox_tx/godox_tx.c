@@ -9,11 +9,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-static unsigned channel = 8, netid, group = 1, power_stop = 7;
+static unsigned channel = GODOX_TX_DEFAULT_CHANNEL, netid, group = 1, power_stop = 7;
 static bool active;
-static int32_t correction_hz = -77000;
-static unsigned fire_mode, prepare_gap_ms = 20;
-static unsigned test_repeats = 3, test_gap_us = 900;
+static int32_t correction_hz = GODOX_TX_DEFAULT_CORRECTION_HZ;
+static unsigned fire_mode = GODOX_TX_DEFAULT_FIRE_MODE, prepare_gap_ms = GODOX_TX_DEFAULT_PREPARE_GAP_MS;
+static unsigned test_repeats = GODOX_TX_DEFAULT_TEST_REPEATS, test_gap_us = GODOX_TX_DEFAULT_TEST_GAP_US;
 /* Reserved by the C3 backend, excluded from both heap and linker allocations.
  * DSP scratch uses the preceding bank area; output is the playback buffer. */
 static uint32_t *const waveform = (uint32_t *)0x3fcb0000u;

@@ -2,12 +2,47 @@
 
 Projet autonome pour ESP32-C3 SuperMini (Flash 4 Mo), basé sur la partie émission de Sakura, intégrée à cette fork dans le commit a90268f. Radio interne, sans CC2500. Application Arduino `setup()` / `loop()`, compilée comme composant d'ESP-IDF **5.5.x**, avec Arduino-ESP32 **3.3.7** figé.
 
+## Configuration validee (11 decembre 2026)
+
+Branche d'utilisation: `feature/c3-tx-validated`. La branche
+`feature/c3-tx-only-arduino` conserve les diagnostics avec les anciens
+reglages de demarrage.
+
+Au demarrage: CH01 / ID OFF / A / 1/128, profil D (quantification I/Q
+et coefficient gaussien corriges), amplitude I/Q 48, correction 0 Hz,
+un TEST sans PREPARE ni UNPREPARE. Le canal, le groupe et la puissance
+restent configurables. Les commandes de diagnostic restent disponibles
+pour comparaison; un redemarrage restaure ces valeurs.
+
+Essais MF12, CH01, ID OFF, A, 1/128, 20 tirs par configuration:
+
+| Distance | Profil | Amplitude configuree | Reussites |
+| --- | --- | ---: | ---: |
+| 30 cm | A | 384 (inactive) | 18/20 |
+| 30 cm | B | 384 | 19/20 |
+| 30 cm | C | 384 (inactive) | 11/20 |
+| 30 cm | D | 384 | 20/20 |
+| 1 m | D | 384 | 20/20 |
+| 3 m | A | 384 (inactive) | 0/20 |
+| 3 m | B | 384 | 18/20 |
+| 3 m | D | 384 | 20/20 |
+| 3 m | D | 48 | 20/20 |
+| 3 m | D | 24 | 17/20 |
+| 3 m | D | 12 | 10/20 |
+| 3 m | D | 3 | 0/20 |
+
+Aucun declenchement multiple ni erreur TX signales. A courte distance,
+le test SYNC puis FIRE a egalement ete confirme par l'operateur pour
+la sequence 1/128, 1/16, 1/64, 1/4, 1/32, 1/8, 1/128, avec D/48/0 Hz
+et un TEST seul. Resultats de banc manuels, pas de mesure optique ou
+spectrale absolue. Portee maximale, TTL, latence et synchro Sony non valides.
+
 ## Périmètre
 
 - TEST par bouton BOOT (GPIO9) ou console USB série.
 - CH 1–32, ID OFF / 1–99, groupe ALL / A–E et puissance manuelle 1/1–1/128.
 - Aucun module de réception, FFT, balayage, JOINT, BLE, Web ou écran dans cette cible. Les sources historiques restent dans le dépôt, mais hors du graphe de compilation de `tx-arduino`.
-- Les réglages restent en RAM. Au redémarrage : CH8, ID OFF, groupe A, 1/128.
+- Les réglages restent en RAM. Au redémarrage : CH01, ID OFF, groupe A, 1/128.
 - Le groupe sélectionne les destinataires du réglage de puissance. TEST déclenche les flashs du même CH/ID ; il n'isole pas un groupe.
 - Pas de TTL, HSS ni protocole numérique Sony.
 
@@ -19,7 +54,7 @@ Les bibliothèques Arduino réseau et Bluetooth sont désactivées. Le backend i
 
 ## VS Code avec PlatformIO
 
-Installer l'extension PlatformIO IDE, sélectionner la branche `feature/c3-tx-only-arduino`, puis ouvrir le dossier **`tx-arduino`** avec **File → Open Folder** (ou PlatformIO → Open Project). Son `platformio.ini` décrit la cible `c3-tx`.
+Installer l'extension PlatformIO IDE, sélectionner la branche `feature/c3-tx-validated`, puis ouvrir le dossier **`tx-arduino`** avec **File → Open Folder** (ou PlatformIO → Open Project). Son `platformio.ini` décrit la cible `c3-tx`.
 
 Utiliser **Build**, **Upload**, puis **Monitor** dans PlatformIO. En terminal :
 
@@ -54,7 +89,7 @@ Une GitHub Action compile cette cible et publie les binaires et les arguments de
 ## Utilisation
 
 ```text
-config 8 0 1 7
+config 1 0 1 7
 sync
 fire
 ```
@@ -68,15 +103,15 @@ fire
 | GROUP | 0 = ALL, 1 = A, …, 5 = E |
 | STOP | 0 = 1/1, 1 = 1/2, …, 7 = 1/128 |
 
-`config` ne transmet rien. `sync` applique mode manuel et puissance au(x) groupe(s). `fire` ou BOOT envoie PREPARE, deux TEST, puis deux UNPREPARE. Chaque commande utilise les trois répétitions radio du backend Sakura.
+`config` ne transmet rien. `sync` applique mode manuel et puissance au(x) groupe(s). `fire` ou BOOT envoie un seul TEST, sans PREPARE ni UNPREPARE. Les deux trames de `sync` gardent le chemin radio testé.
 
-Cette première cible sert aux essais d'émission manuelle. Elle ne reprend pas le chemin rapide X-Sync de Sakura : les formes d'onde sont générées à chaque commande et PREPARE ajoute un délai. Ne pas la considérer comme un firmware de synchronisation sur griffe ; aucun branchement au contact central n'est utilisé ici. Une future synchro nécessitera cache TEST, maintien PREPARE et mesure de la latence sur matériel.
+Cette première cible sert aux essais d'émission manuelle. Elle ne reprend pas le chemin rapide X-Sync de Sakura : les formes d'onde sont générées à chaque commande et la latence reste à mesurer. Ne pas la considérer comme un firmware de synchronisation sur griffe ; aucun branchement au contact central n'est utilisé ici. Une future synchro nécessitera cache TEST, maintien PREPARE et mesure de la latence sur matériel.
 
 ## Validation et limites
 
 Les tests hôte `tests/test_tx_arduino.py` vérifient les trames transmises, la sélection des canaux, la puissance, le nettoyage après erreurs et la reprise. Ils simulent le backend radio. Le workflow fournit la validation de compilation réelle lorsqu'il réussit ; les essais radio, la latence et la compatibilité avec chaque flash restent à réaliser.
 
-La correction de quartz de −77 kHz dans `godox_dsp.c` est héritée du SuperMini mesuré par Sakura, pas étalonnée pour toutes les cartes.
+Le chemin TX utilise une correction de 0 Hz, testee sur un SuperMini. La correction historique de -77 kHz reste disponible pour les diagnostics.
 
 Licence GPL-3.0-or-later ; attributions et licences : `../third_party/README.md` et `../LICENSE`.
 
@@ -97,7 +132,7 @@ Chaque cas envoie SYNC puis TEST, avec une puissance differente parmi 1/128,
 1/64, 1/32, 1/16, 1/8. Pour `diag CH ID GROUP STOP`, STOP (3..7) est le
 point de depart du cycle. Une pause de 1 s apres SYNC permet de lire l'ecran,
 puis une pause de 1,5 s apres TEST permet d'observer l'eclair. BOOT interrompt
-le balayage. A la fin, correction et sequence historiques et puissance de
+le balayage. A la fin, correction et sequence validees par defaut et puissance de
 depart sont restaurees dans l'ESP32, sans retransmission au flash.
 Les retours ESP_OK ne sont pas des acquittements du flash.
 
@@ -156,7 +191,7 @@ Les cas partiels ne sont pas consideres comme valides a 100 % du plan.
 Les commandes diag/fine gardent leur ancien comportement (BOOT = arret immediat).
 TX_us mesure la duree logicielle complete du tir (pas la latence optique).
 ESP_OK n'est pas un acquittement du flash. A la fin, le benchmark restaure
-les valeurs radio historiques (-77 kHz, mode 0, 3 copies / 900 us).
+les valeurs radio validees (0 kHz, mode 1, 1 copie / 900 us).
 
 ## Banc RF ESP-SDR (CH01 / ID OFF)
 
@@ -188,7 +223,7 @@ rf_stop
 
 ### RF lab: experimental DSP profiles
 
-The startup default remains the legacy profile A. Profiles are RAM-only and
+The startup default is the validated profile D, scale 48. Profiles are RAM-only and
 apply to all transmissions, including the existing bench, sync and fire.
 
 | Serial command | Action |

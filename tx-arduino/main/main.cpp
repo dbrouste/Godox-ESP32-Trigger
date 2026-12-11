@@ -13,7 +13,7 @@ static size_t used;
 static bool overflow;
 static bool stable = true, previous = true;
 static uint32_t changed;
-static unsigned dsp_profile, dsp_scale = 48;
+static unsigned dsp_profile, dsp_scale = GODOX_TX_DEFAULT_SCALE;
 static void dsp_status() {
     Serial.printf("DSP %c scale=%u%s\n", 'A' + dsp_profile, dsp_scale,
                   (dsp_profile & 1u) ? " (active)" : " (inactive)");
@@ -94,7 +94,7 @@ static esp_err_t diagnostic_case(unsigned ch, unsigned id, unsigned group,
 }
 static void finish_diagnostic(unsigned ch, unsigned id, unsigned group, unsigned power,
                               esp_err_t e, bool cancelled, unsigned n) {
-    esp_err_t restore = godox_tx_set_diagnostics(-77000, 0, 20);
+    esp_err_t restore = godox_tx_set_diagnostics(GODOX_TX_DEFAULT_CORRECTION_HZ, GODOX_TX_DEFAULT_FIRE_MODE, GODOX_TX_DEFAULT_PREPARE_GAP_MS);
     if (restore == ESP_OK) restore = godox_tx_configure(ch, id, group, power);
     Serial.printf("DIAG %s after %u cases; defaults restored: %s\n",
                   cancelled ? "aborted" : (e == ESP_OK ? "complete" : "failed"),
@@ -238,8 +238,8 @@ static void benchmark(bool single, int correction, unsigned shots) {
             }
         }
     }
-    esp_err_t restore = godox_tx_set_test_repeats(3, 900);
-    if (restore == ESP_OK) restore = godox_tx_set_diagnostics(-77000, 0, 20);
+    esp_err_t restore = godox_tx_set_test_repeats(GODOX_TX_DEFAULT_TEST_REPEATS, GODOX_TX_DEFAULT_TEST_GAP_US);
+    if (restore == ESP_OK) restore = godox_tx_set_diagnostics(GODOX_TX_DEFAULT_CORRECTION_HZ, GODOX_TX_DEFAULT_FIRE_MODE, GODOX_TX_DEFAULT_PREPARE_GAP_MS);
     Serial.printf("BENCH %s after %u cases; default RF settings restored: %s\n",
                   cancelled ? "aborted" : (e == ESP_OK ? "complete" : "failed"),
                   n, esp_err_to_name(restore));
@@ -526,7 +526,9 @@ void setup() {
     Serial.begin(115200);
     pinMode(TRIGGER_BUTTON_PIN, INPUT_PULLUP);
     delay(300);
-    Serial.println("Godox C3 TX Arduino : CH8 ID OFF A 1/128. BOOT/fire = TEST; sync = puissance.");
+    dsp_select(GODOX_TX_DEFAULT_PROFILE, GODOX_TX_DEFAULT_SCALE);
+    Serial.println("Godox C3 TX Arduino : CH01 ID OFF A 1/128. 0 Hz correction; TEST x1; no PREPARE.");
+    Serial.println("BOOT/fire = TEST; sync = puissance.");
     command("help");
 }
 void loop() {

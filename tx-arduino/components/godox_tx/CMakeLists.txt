@@ -8,7 +8,7 @@ idf_component_register(
                      "${ROOT}/components/godox_waveform/include"
     REQUIRES esp_common
     PRIV_REQUIRES firmware freertos)
-target_compile_definitions(${COMPONENT_LIB} PRIVATE GODOX_DSP_FLASH_TABLES=1)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE GODOX_DSP_FLASH_TABLES=1 GODOX_DSP_DEFAULT_PROFILE=3)
 target_compile_options(${COMPONENT_LIB} PRIVATE -O3)
 target_link_options(${COMPONENT_LIB} INTERFACE
     "-T${ROOT}/components/rf_transmitter/rf_memory_c3.ld")
