@@ -22,6 +22,9 @@ esp_err_t godox_tx_rf_frame(bool prepare, int32_t correction_hz);
  * 3 +1 MHz, 4 +2 MHz, 5 -1 MHz. One bounded burst. */
 esp_err_t godox_tx_rf_probe(unsigned mode, unsigned scale);
 esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window_us);
+/* Direct Wi-Fi channel 1..11, independent of Godox channel plan. */
+esp_err_t godox_tx_rf_probe_channel(unsigned wifi, unsigned mode, unsigned scale,
+                                    uint32_t window_us, bool trace);
 esp_err_t godox_tx_fire(void);
 esp_err_t godox_tx_sync_power(void);
 esp_err_t godox_tx_release(void);

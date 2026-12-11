@@ -253,3 +253,33 @@ Turn the MF12 off while doing spectral sweeps.
   scale (start at 48). Longer gates allow interrupts and are best-effort.
 - Normal Godox timing is unchanged. Use a fixed RX gain and 16 MS/s
   centred at 2416 MHz; observe waterfall/live spectrum rather than max hold.
+
+### Hardware channel sweep and read-only trace
+
+- h : 18 stages, 1.5 s per stage, one pass, Wi-Fi channels 1,3,5,7,9,11.
+  For each channel: PHY without PLAY, zero IQ, +1 MHz tone; 20 ms PLAY
+  windows where applicable, 150 ms burst interval and 250 ms gaps.
+  h 3000 1 changes dwell/cycles; s or BOOT aborts.
+- reg : one CH1 +1 MHz diagnostic burst at current scale, with SRAM
+  readback before RF ownership and register snapshots before/after PLAY.
+- reg 7 0 : channel 7 preparation only. reg 7 1 : zero IQ; reg 7 3 : tone.
+  Channels 1..11, probe modes 0..5. REG_BEGIN/REG_END delimit output.
+  Register values are observations, not proof of actual DAC output.
+  The snapshots add a little latency to this single diagnostic burst.
+- For h, use RX centre 2442 MHz, 80 MS/s, analog bandwidth open, fixed
+  gain, waterfall/live trace; keep MF12 off. Do not use accumulated max hold.
+
+### Independent RF references T15-T17
+
+Reboot the C3 before each test to isolate radio initialization. Use fixed
+RX gain, 80 MS/s centred at 2442 MHz, open bandwidth, live waterfall.
+MF12 off. Each command runs CH1,3,5,7,9,11 for 3 s per channel.
+- wifi: standard ESP-IDF Wi-Fi AP beacons, HT20, TX power limit 7 dBm,
+  WPA2 isolated AP without IP service; no experimental IQ backend.
+- cw: stock Wi-Fi calibration followed by vendor PHY certification CW
+  start/stop; 20 ms pulses every 150 ms, 12 dB requested backoff.
+  No direct RF register writes, SRAM or IQ replay in this reference.
+- iq: same channel sequence using the experimental IQ backend at +1 MHz,
+  20 ms nominal PLAY; set scale with l 48 before running.
+- wifi/cw/iq 5000 1: dwell 5 s, one pass; s or BOOT stops between pulses.
+  Any reference initialization/cleanup fault requires a board reset.

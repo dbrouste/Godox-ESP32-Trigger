@@ -8,6 +8,8 @@
  * - Explicit NCO clears after CW setup: 0x60006040, 0x60006044, 0x6000604c bit 18
  */
 #include "backend.h"
+#include <stdio.h>
+#include <inttypes.h>
 #include "esp_check.h"
 #include "esp_phy_cert_test.h"
 #include "esp_phy_init.h"
@@ -160,6 +162,46 @@ esp_err_t iq_backend_load(const uint32_t *samples, size_t count)
     return ESP_OK;
 }
 
+/* Read-only diagnostic snapshots; never print while RF is active.
+ * Register interpretations are provisional, not proof of DAC output. */
+static const uint32_t trace_addr[] = {
+    PLAY, OWNER, ADC, 0x60006000, 0x600061e4,
+    0x60006040, 0x60006044, 0x6000604c
+};
+static struct {
+    const char *stage;
+    uint32_t value[8];
+} trace_rows[12];
+static unsigned trace_count;
+static bool trace_on;
+static void trace_snapshot(const char *stage)
+{
+    if (!trace_on || trace_count >= 12) return;
+    unsigned row = trace_count++;
+    trace_rows[row].stage = stage;
+    for (unsigned i = 0; i < 8; ++i)
+        trace_rows[row].value[i] = REG_READ(trace_addr[i]);
+}
+void iq_backend_probe_trace(bool enable)
+{
+    if (enable) {
+        trace_count = 0;
+        trace_on = true;
+        return;
+    }
+    trace_on = false;
+    puts("REG_BEGIN");
+    puts("stage,PLAY,OWNER,ADC,MUX_60006000,MUX_600061e4,NCO_6040,NCO_6044,NCO_604c");
+    for (unsigned r = 0; r < trace_count; ++r) {
+        printf("%s", trace_rows[r].stage);
+        for (unsigned i = 0; i < 8; ++i)
+            printf(",%08" PRIx32, trace_rows[r].value[i]);
+        puts("");
+    }
+    puts("REG_END");
+    trace_count = 0;
+}
+
 static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us,
                             unsigned repeats, uint32_t gap_us, uint32_t *elapsed_us)
 {
@@ -167,7 +209,9 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
         return ESP_ERR_NOT_SUPPORTED;
     }
     unsigned dac_clock = caps.sample_rate_hz == 40000000 ? 1 : 0;
+    trace_snapshot("before_channel");
     set_chanfreq(2412 + 5 * (settings.channel - 1), 0);
+    trace_snapshot("after_channel");
     stop_tx_tone(0);
     rom_pbus_debugmode();
     rom_set_txclk_en(1);
@@ -179,13 +223,16 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
     force_txon_mode(1, 0, 10);
     esp_rom_delay_us(20);
     rom_loopback_mode_en(0);
+    trace_snapshot("force_txon");
     esp_phy_wifi_tx_tone(1, settings.channel, settings.rf_backoff_qdb);
+    trace_snapshot("vendor_tone");
     rom_set_txclk_en(1);
     rom_set_rxclk_en(0);
     rom_dac_rate_set(dac_clock);
     REG_CLR_BIT(0x60006040, BIT(18));
     REG_CLR_BIT(0x60006044, BIT(18));
     REG_CLR_BIT(0x6000604c, BIT(18));
+    trace_snapshot("nco_clear");
     /* C3 start_tx_tone_step() clears 0x60006000[26] and sets 0x600061e4[10] to
      * mux the NCO tone generator into TX; restore both (per C3 stop_tx_tone)
      * so SRAM IQ playback from 0x3fcb0000 drives the TX DAC. */
@@ -193,7 +240,9 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
     REG_CLR_BIT(0x600061e4, BIT(10));
     REG_WRITE(ADC, 0);
     REG_WRITE(PLAY, 0);
+    trace_snapshot("mux_set");
     grant_rf_sram();
+    trace_snapshot("sram_grant");
     uint32_t control = (uint32_t)count | (((uint32_t)count & 255u) << 20) | BIT(19);
     if (!dac_clock) {
         control |= BIT(15);
@@ -208,6 +257,7 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
     /* Let receiver AGC/slicer recover after the vendor CW calibration tone, then
      * transmit the requested number of clean CW-free bursts separated by silent gaps. */
     esp_rom_delay_us(350);
+    trace_snapshot("settled");
     int64_t total_begin = esp_timer_get_time();
     for (unsigned rep = 0; rep < repeats; rep++) {
         if (rep > 0 && gap_us) {
@@ -219,6 +269,7 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
         int64_t b = esp_timer_get_time();
         REG_WRITE(PLAY, control | BIT(31));
         fence();
+        trace_snapshot("play_start");
         /* Long diagnostic bursts must not mask interrupts for 20 ms.
          * Keep the existing short-window timing for normal Godox frames.
          * Long windows are best-effort wall-clock gates; IRQ latency can
@@ -229,11 +280,13 @@ static esp_err_t start_impl(size_t count, uint32_t period_us, uint32_t window_us
             esp_rom_delay_us(long_probe ? 10 : 1);
         }
         if (long_probe) portENTER_CRITICAL(&gate_mux);
+        trace_snapshot("play_end");
         REG_WRITE(PLAY, 0);
         fence();
         portEXIT_CRITICAL(&gate_mux);
     }
     iq_backend_stop();
+    trace_snapshot("stopped");
     *elapsed_us = (uint32_t)(esp_timer_get_time() - total_begin);
     return ESP_OK;
 }

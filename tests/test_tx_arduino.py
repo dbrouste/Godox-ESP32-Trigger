@@ -31,6 +31,7 @@ static void reset(void) {
     calls = loaded = sent = cleanups = fail_at = fail_rate = fail_cleanup = delays = 0;
     memset(commands, 0, sizeof commands);
 }
+void iq_tx_probe_trace(bool enable) { (void)enable; }
 esp_err_t iq_tx_probe_prepare(void) { return ESP_OK; }
 esp_err_t iq_tx_probe_play(uint32_t window, uint32_t *elapsed) {
     assert(window >= 380 && window <= 20000);

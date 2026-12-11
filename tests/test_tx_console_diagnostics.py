@@ -57,6 +57,23 @@ esp_err_t godox_tx_set_dsp(unsigned profile, unsigned scale) {
 }
 static std::vector<unsigned> rf_probes;
 static std::vector<unsigned> long_probe_modes, long_probe_windows;
+static std::vector<unsigned> phy_channels, phy_modes;
+static bool trace_seen;
+static std::vector<unsigned> ref_channels;
+static std::vector<bool> ref_cw;
+static bool ref_active;
+static unsigned ref_stops, ref_pulses;
+esp_err_t rf_reference_start(bool cw, unsigned ch) {
+    assert(!ref_active); ref_active=true; ref_channels.push_back(ch); ref_cw.push_back(cw);
+    return ESP_OK;
+}
+esp_err_t rf_reference_pulse(void) { assert(ref_active); ++ref_pulses; return ESP_OK; }
+esp_err_t rf_reference_stop(void) { assert(ref_active); ref_active=false; ++ref_stops; return ESP_OK; }
+esp_err_t godox_tx_rf_probe_channel(unsigned ch, unsigned mode, unsigned scale, uint32_t window, bool trace) {
+    assert(ch >= 1 && ch <= 11 && mode <= 5 && scale >= 1 && scale <= 384 && window == 20000);
+    phy_channels.push_back(ch); phy_modes.push_back(mode); trace_seen = trace;
+    return ESP_OK;
+}
 esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window) {
     assert(mode <= 5 && scale >= 1 && scale <= 384);
     long_probe_modes.push_back(mode); long_probe_windows.push_back(window);
@@ -117,6 +134,32 @@ int main() {
         assert(long_probe_windows[i] == windows[(i-1)/4]);
     }
     command("v"); assert(sweep_kind == 4); command("s"); assert(!sweep_kind);
+    command("h 250 1"); assert(sweep_kind == 5);
+    for (unsigned i = 0; i < 40; ++i) { sweep_tick(); fake_ms += 250; }
+    assert(!sweep_kind && phy_channels.size() == 18);
+    const unsigned hm[] = {0,1,3};
+    for (unsigned i = 0; i < 18; ++i) {
+        assert(phy_channels[i] == 1 + 2*(i/3));
+        assert(phy_modes[i] == hm[i%3]);
+    }
+    command("reg"); assert(trace_seen && phy_channels.back()==1 && phy_modes.back()==3);
+    command("reg 7 0"); assert(trace_seen && phy_channels.back()==7 && phy_modes.back()==0);
+    command("h"); command("s"); assert(!sweep_kind);
+    command("wifi 250 1");
+    for (unsigned i=0; i<20; ++i) { sweep_tick(); fake_ms += 250; }
+    assert(!sweep_kind && !ref_active && ref_channels.size()==6 && ref_stops==6);
+    command("cw 250 1");
+    for (unsigned i=0; i<20; ++i) { sweep_tick(); fake_ms += 250; }
+    assert(!sweep_kind && !ref_active && ref_channels.size()==12 && ref_stops==12);
+    for (unsigned i=0; i<12; ++i) {
+        assert(ref_channels[i]==1+2*(i%6)); assert(ref_cw[i]==(i>=6));
+    }
+    command("cw"); sweep_tick(); assert(ref_active); command("s"); assert(!ref_active);
+    phy_channels.clear(); phy_modes.clear();
+    command("iq 250 1");
+    for (unsigned i=0; i<20; ++i) { sweep_tick(); fake_ms += 250; }
+    assert(!sweep_kind && phy_channels.size()==6);
+    for (unsigned i=0; i<6; ++i) assert(phy_channels[i]==1+2*i && phy_modes[i]==3);
     rf_corr.clear(); rf_kind.clear(); fake_ms = 0;
     command("diag"); check(60);
     const int expected[]={-77,0,-50,50,-100,100,-150,150,-200,200,-250,250};

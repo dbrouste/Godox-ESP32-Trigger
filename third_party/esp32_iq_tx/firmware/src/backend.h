@@ -15,4 +15,5 @@ esp_err_t iq_backend_play_bounded_repeated(size_t count, uint32_t window_us,
                                            unsigned repeats, uint32_t gap_us,
                                            uint32_t *elapsed_us);
 esp_err_t iq_backend_probe_prepare(void);
+void iq_backend_probe_trace(bool enable);
 uint32_t iq_backend_playback_register(void);

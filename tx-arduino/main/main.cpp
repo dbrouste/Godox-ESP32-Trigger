@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "godox_tx.h"
+#include "rf_reference.h"
 #include "bench_feedback.h"
 
 static constexpr unsigned TRIGGER_BUTTON_PIN = 9;
@@ -254,8 +255,13 @@ static int32_t rf_correction; // independent of normal TX calibration
 static unsigned sweep_kind, sweep_step, sweep_cycles, sweep_cycle, sweep_dwell;
 static unsigned sweep_probe, sweep_scale;
 static uint32_t sweep_due, sweep_start;
-static bool sweep_gap;
+static bool sweep_gap, reference_started, reference_fault;
 static const int32_t sweep_offsets[] = {-250000, -125000, 0, 125000, 250000, 125000, 0, -125000};
+static unsigned phy_channel() { return 1 + 2 * (sweep_step / 3); }
+static unsigned phy_mode() {
+    const unsigned modes[] = {0, 1, 3};
+    return modes[sweep_step % 3];
+}
 static const uint32_t long_windows[] = {380, 1000, 5000, 20000};
 static const unsigned long_modes[] = {1, 5, 3, 4}; // zero, -1, +1, +2 MHz
 static unsigned long_mode() {
@@ -267,7 +273,16 @@ static uint32_t long_window() {
 static const char *const probe_labels[] = {
     "PHY no PLAY", "zero IQ", "DC 2412 MHz", "+1 MHz 2413", "+2 MHz 2414", "-1 MHz 2411"
 };
+static void reference_cleanup() {
+    if (!reference_started) return;
+    esp_err_t e = rf_reference_stop();
+    if (e != ESP_OK) {
+        Serial.printf("REFERENCE cleanup error %s; reset board\n", esp_err_to_name(e));
+        reference_fault = true;
+    } else reference_started = false;
+}
 static void sweep_finish(const char *why) {
+    reference_cleanup();
     sweep_kind = 0;
     Serial.printf("SWEEP %s\n", why);
 }
@@ -276,6 +291,19 @@ static void sweep_label() {
         Serial.printf("W %u/%u step %u: %lld Hz DSP=%c scale=%u\n", sweep_cycle+1, sweep_cycles,
                       sweep_step+1, (long long)(2413000000LL+sweep_offsets[sweep_step]),
                       char('A'+dsp_profile), dsp_scale);
+    else if (sweep_kind >= 6) {
+        unsigned ch = 1 + 2*sweep_step, lo = 2412 + 5*(ch-1);
+        Serial.printf("%s %u/%u step %u/6 CH%u expected=%u MHz\n",
+                      sweep_kind == 6 ? "WIFI" : (sweep_kind == 7 ? "CW" : "IQ"),
+                      sweep_cycle+1, sweep_cycles, sweep_step+1, ch, lo+(sweep_kind==8));
+    }
+    else if (sweep_kind == 5) {
+        unsigned ch = phy_channel(), lo = 2412 + 5*(ch-1), mode = phy_mode();
+        Serial.printf("H %u/%u step %u/18 CH%u LO=%u MHz r%u %s expected=%u MHz scale=%u\n",
+                      sweep_cycle+1, sweep_cycles, sweep_step+1, ch, lo, mode,
+                      mode == 0 ? "no PLAY" : (mode == 1 ? "zero IQ" : "tone +1 MHz"),
+                      mode == 3 ? lo+1 : 0, sweep_scale);
+    }
     else if (sweep_kind == 4) {
         Serial.printf("V %u/%u step %u/17 r%u %s PLAY=%lu us scale=%u\n",
                       sweep_cycle+1, sweep_cycles, sweep_step+1, long_mode(),
@@ -294,7 +322,7 @@ static void sweep_begin(unsigned kind, unsigned dwell, unsigned cycles, unsigned
     sweep_kind = kind; sweep_dwell = dwell; sweep_cycles = cycles;
     sweep_step = sweep_cycle = 0; sweep_probe = probe; sweep_scale = dsp_scale;
     sweep_gap = false; sweep_start = sweep_due = millis();
-    Serial.printf("SWEEP start: %u ms burst interval, s or BOOT to stop\n", kind == 4 ? 150u : 50u);
+    Serial.printf("SWEEP start: %u ms burst interval, s or BOOT to stop\n", kind >= 4 ? 150u : 50u);
     sweep_label();
 }
 static void sweep_tick() {
@@ -308,7 +336,9 @@ static void sweep_tick() {
         if (now - sweep_start < 250) return;
         sweep_gap = false; sweep_start = sweep_due = now; sweep_label();
     } else if (now - sweep_start >= sweep_dwell) {
-        unsigned steps = sweep_kind == 1 ? 8 : (sweep_kind == 2 ? 6 : (sweep_kind == 4 ? 17 : 1));
+        reference_cleanup();
+        if (reference_fault) { sweep_finish("failed; reset board"); return; }
+        unsigned steps = sweep_kind == 1 ? 8 : (sweep_kind == 2 ? 6 : (sweep_kind == 4 ? 17 : (sweep_kind == 5 ? 18 : (sweep_kind >= 6 ? 6 : 1))));
         if (++sweep_step == steps) {
             sweep_step = 0;
             if (++sweep_cycle == sweep_cycles) { sweep_finish("complete"); return; }
@@ -317,9 +347,25 @@ static void sweep_tick() {
         return;
     }
     if (static_cast<int32_t>(now - sweep_due) < 0) return;
-    sweep_due = now + (sweep_kind == 4 ? 150 : 50);
-    esp_err_t e = sweep_kind == 1
+    sweep_due = now + (sweep_kind >= 4 ? 150 : 50);
+    esp_err_t e = ESP_OK;
+    if (sweep_kind == 6 || sweep_kind == 7) {
+        if (!reference_started) {
+            e = rf_reference_start(sweep_kind == 7, 1+2*sweep_step);
+            if (e == ESP_OK) {
+                reference_started = true;
+                sweep_start = millis(); // full dwell after driver startup
+            } else {
+                reference_fault = true; // require reset after failed init
+            }
+        }
+        if (e == ESP_OK) e = rf_reference_pulse();
+    } else e = sweep_kind == 1
         ? godox_tx_rf_frame(false, sweep_offsets[sweep_step])
+        : sweep_kind == 8
+            ? godox_tx_rf_probe_channel(1+2*sweep_step, 3, sweep_scale, 20000, false)
+        : sweep_kind == 5
+            ? godox_tx_rf_probe_channel(phy_channel(), phy_mode(), sweep_scale, 20000, false)
         : sweep_kind == 4
             ? godox_tx_rf_probe_long(long_mode(), sweep_scale, long_window())
             : godox_tx_rf_probe(sweep_kind == 2 ? sweep_step : sweep_probe, sweep_scale);
@@ -394,9 +440,21 @@ static void command(const char *s) {
         return;
     }
     if (rf_running || sweep_kind) { Serial.println("RF busy; use s"); return; }
+    if (reference_fault) { Serial.println("REFERENCE fault; reset board"); return; }
     if (strlen(s) == 1 && s[0] >= 'a' && s[0] <= 'd') dsp_select(unsigned(s[0] - 'a'), dsp_scale);
     else if (!strcmp(s, "l")) dsp_status();
     else if (sscanf(s, "l %u %c", &count, &tail) == 1) dsp_select(dsp_profile, count);
+    else if (!strcmp(s, "wifi")) sweep_begin(6, 3000, 1);
+    else if (sscanf(s, "wifi %u %u %c", &count, &gap, &tail) == 2) sweep_begin(6, count, gap);
+    else if (!strcmp(s, "cw")) sweep_begin(7, 3000, 1);
+    else if (sscanf(s, "cw %u %u %c", &count, &gap, &tail) == 2) sweep_begin(7, count, gap);
+    else if (!strcmp(s, "iq")) sweep_begin(8, 3000, 1);
+    else if (sscanf(s, "iq %u %u %c", &count, &gap, &tail) == 2) sweep_begin(8, count, gap);
+    else if (!strcmp(s, "h")) sweep_begin(5, 1500, 1);
+    else if (sscanf(s, "h %u %u %c", &count, &gap, &tail) == 2) sweep_begin(5, count, gap);
+    else if (!strcmp(s, "reg")) result(godox_tx_rf_probe_channel(1, 3, dsp_scale, 20000, true));
+    else if (sscanf(s, "reg %u %u %c", &ch, &mode, &tail) == 2)
+        result(godox_tx_rf_probe_channel(ch, mode, dsp_scale, 20000, true));
     else if (!strcmp(s, "v")) sweep_begin(4, 1500, 1);
     else if (sscanf(s, "v %u %u %c", &count, &gap, &tail) == 2) sweep_begin(4, count, gap);
     else if (!strcmp(s, "w")) sweep_begin(1, 1000, 2);
@@ -456,6 +514,8 @@ static void command(const char *s) {
     else if (sscanf(s, "config %u %u %u %u %c", &ch, &id, &group, &power, &tail) == 4)
         result(godox_tx_configure(ch, id, group, power));
     else {
+        Serial.println("wifi/cw/iq [DWELL_MS CYCLES] = six-channel reference sweeps; reboot between tests");
+        Serial.println("h [DWELL_MS CYCLES] = PHY channel sweep | reg [WIFI_CH MODE] = one register/SRAM trace");
         Serial.println("v [DWELL_MS CYCLES] = 17-stage long IQ diagnostic (380/1000/5000/20000 us)");
         Serial.println("w [DWELL_MS CYCLES] = frequency sweep | r [DWELL_MS CYCLES] = PHY/IQ sequence | r0..r5 = individual probe");
         Serial.println("a/b/c/d = DSP profiles | l [1..384] = scale/status | t/p [COUNT PERIOD_MS] | s = stop | f [MHz] | n [SHOTS] = fixed bench");
@@ -484,6 +544,7 @@ void loop() {
         } else if (used + 1 < sizeof(line) && !overflow) line[used++] = c;
         else overflow = true;
     }
+    if (reference_fault) { delay(1); return; }
     if (sweep_kind) { sweep_tick(); delay(1); return; }
     if (rf_running) { rf_tick(); delay(1); return; }
     bool now = digitalRead(TRIGGER_BUTTON_PIN);

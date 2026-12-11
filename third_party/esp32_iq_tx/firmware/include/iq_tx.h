@@ -61,6 +61,8 @@ esp_err_t iq_tx_play_bounded_repeated(uint32_t window_us, unsigned repeats,
                                       uint32_t gap_us, uint32_t *elapsed_us);
 /* C3 RF lab: run normal pre-PLAY setup and wait, but never assert PLAY. */
 esp_err_t iq_tx_probe_prepare(void);
+/* C3 only: arm trace before one probe, print snapshots after RF is stopped. */
+void iq_tx_probe_trace(bool enable);
 /* C3 lab only, one bounded tone/zero-IQ burst, 380..20000 us.
  * The caller must load a loop-aligned, phase-continuous waveform. */
 esp_err_t iq_tx_probe_play(uint32_t window_us, uint32_t *elapsed_us);

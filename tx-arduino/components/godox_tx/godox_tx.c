@@ -4,6 +4,8 @@
 #include "godox_dsp.h"
 #include "iq_tx.h"
 #include <math.h>
+#include <stdio.h>
+#include <inttypes.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -40,16 +42,20 @@ esp_err_t godox_tx_set_test_repeats(unsigned repeats, unsigned gap_us) {
     test_repeats = repeats; test_gap_us = gap_us;
     return ESP_OK;
 }
-static esp_err_t begin(unsigned ch, int32_t *offset) {
-    uint32_t hz;
-    unsigned wifi;
+static esp_err_t begin_wifi(unsigned wifi) {
     if (active) return ESP_ERR_INVALID_STATE;
-    if (!godox_channel_plan(ch, &hz, &wifi, offset)) return ESP_ERR_INVALID_ARG;
     const iq_tx_config_t cfg = {.channel = wifi, .rf_backoff_qdb = 12};
     esp_err_t e = iq_tx_init(&cfg);
     if (e != ESP_OK) return e;
     active = true;
     return iq_tx_set_sample_rate(40000000);
+}
+static esp_err_t begin(unsigned ch, int32_t *offset) {
+    uint32_t hz;
+    unsigned wifi;
+    if (active) return ESP_ERR_INVALID_STATE;
+    if (!godox_channel_plan(ch, &hz, &wifi, offset)) return ESP_ERR_INVALID_ARG;
+    return begin_wifi(wifi);
 }
 static esp_err_t transmit(const uint8_t *bits, size_t count, int32_t offset, bool is_test) {
     uint32_t window, elapsed;
@@ -85,12 +91,9 @@ esp_err_t godox_tx_rf_frame(bool prepare, int32_t correction) {
     if (e == ESP_OK) e = iq_tx_play_bounded_repeated(window, 1, 0, &elapsed);
     return finish(e);
 }
-esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window_us) {
-    if (mode > 5 || scale < 1 || scale > 384 ||
-        window_us < 380 || window_us > 20000) return ESP_ERR_INVALID_ARG;
-    if (active) return ESP_ERR_INVALID_STATE;
-    int32_t offset;
-    esp_err_t e = begin(1, &offset);
+static esp_err_t probe_channel(unsigned wifi, unsigned mode, unsigned scale,
+                               uint32_t window_us, bool trace) {
+    esp_err_t e = begin_wifi(wifi);
     if (e != ESP_OK) return finish(e);
     if (mode == 0) return finish(iq_tx_probe_prepare());
     /* Integer MHz offsets have an exact 40-sample period at 40 MS/s.
@@ -109,11 +112,40 @@ esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window_
     for (unsigned n = 0; n < tone_words; ++n)
         waveform[n] = cycle[n % 40];
     e = iq_tx_load(waveform, tone_words);
+    if (trace && e == ESP_OK) {
+        /* RF SRAM is still CPU-owned. Check all actual packed words. */
+        volatile const uint32_t *actual = waveform;
+        unsigned mismatches = 0;
+        uint32_t hash = 2166136261u;
+        for (unsigned n = 0; n < tone_words; ++n) {
+            uint32_t w = actual[n];
+            if (w != cycle[n % 40]) ++mismatches;
+            hash = (hash ^ w) * 16777619u;
+        }
+        printf("SRAM addr=0x3fcb0000 words=%u mismatch=%u hash=%08" PRIx32 "\n",
+               tone_words, mismatches, hash);
+        printf("SRAM first=%08" PRIx32 ",%08" PRIx32 ",%08" PRIx32 ",%08" PRIx32 "\n",
+               actual[0], actual[1], actual[2], actual[3]);
+        if (mismatches) return finish(ESP_FAIL);
+    }
     uint32_t elapsed;
     if (e == ESP_OK) e = iq_tx_probe_play(window_us, &elapsed);
     return finish(e);
 }
 
+esp_err_t godox_tx_rf_probe_channel(unsigned wifi, unsigned mode, unsigned scale,
+                                    uint32_t window_us, bool trace) {
+    if (wifi < 1 || wifi > 11 || mode > 5 || scale < 1 || scale > 384 ||
+        window_us < 380 || window_us > 20000) return ESP_ERR_INVALID_ARG;
+    if (active) return ESP_ERR_INVALID_STATE;
+    if (trace) iq_tx_probe_trace(true);
+    esp_err_t e = probe_channel(wifi, mode, scale, window_us, trace);
+    if (trace) iq_tx_probe_trace(false);
+    return e;
+}
+esp_err_t godox_tx_rf_probe_long(unsigned mode, unsigned scale, uint32_t window_us) {
+    return godox_tx_rf_probe_channel(1, mode, scale, window_us, false);
+}
 esp_err_t godox_tx_rf_probe(unsigned mode, unsigned scale) {
     return godox_tx_rf_probe_long(mode, scale, 380);
 }

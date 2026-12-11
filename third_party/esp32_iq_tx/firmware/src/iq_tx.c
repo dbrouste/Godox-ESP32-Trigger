@@ -162,6 +162,14 @@ esp_err_t iq_tx_probe_play(uint32_t window_us, uint32_t *elapsed_us)
 #endif
 }
 
+void iq_tx_probe_trace(bool enable)
+{
+#if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
+    iq_backend_probe_trace(enable);
+#else
+    (void)enable;
+#endif
+}
 esp_err_t iq_tx_probe_prepare(void)
 {
 #if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
