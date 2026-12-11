@@ -52,6 +52,9 @@ static bool fail_sync;
 static std::vector<int32_t> rf_corr;
 static std::vector<bool> rf_kind;
 esp_err_t godox_tx_set_test_repeats(unsigned, unsigned) { return ESP_OK; }
+esp_err_t godox_tx_set_dsp(unsigned profile, unsigned scale) {
+    return profile <= 3 && scale >= 1 && scale <= 384 ? ESP_OK : ESP_ERR_INVALID_ARG;
+}
 esp_err_t godox_tx_rf_frame(bool prepare, int32_t corr) {
     rf_kind.push_back(prepare); rf_corr.push_back(corr); return ESP_OK;
 }
@@ -80,6 +83,11 @@ static void check(unsigned count) {
 }
 static void reset() { synced.clear(); tested.clear(); fired=0; }
 int main() {
+    command("b"); assert(dsp_profile == 1 && dsp_scale == 48);
+    command("l 384"); assert(dsp_scale == 384);
+    command("d"); assert(dsp_profile == 3);
+    command("l 385"); assert(dsp_scale == 384);
+    command("a"); command("l 48"); assert(dsp_profile == 0 && dsp_scale == 48);
     command("diag"); check(60);
     const int expected[]={-77,0,-50,50,-100,100,-150,150,-200,200,-250,250};
     for(unsigned i=0;i<60;i++) assert(synced[i].corr==expected[i/5]*1000);
@@ -94,8 +102,8 @@ int main() {
     reset(); abort_after=UINT_MAX; fail_sync=true; command("fine");
     assert(synced.size()==1 && tested.empty());
     reset(); fail_sync=false; command("diag 1 0 1 2"); assert(synced.empty());
-    command("rf_freq 2413.02"); command("rf_test 3 100");
-    assert(rf_running); rf_tick(); assert(rf_kind.size()==1 && !rf_kind[0] && rf_corr[0]==20000);
+    command("f 2413.02"); command("t 3 100");
+    assert(rf_running); command("d"); assert(dsp_profile == 0); rf_tick(); assert(rf_kind.size()==1 && !rf_kind[0] && rf_corr[0]==20000);
     fake_ms=99; rf_tick(); assert(rf_kind.size()==1);
     fake_ms=100; rf_tick(); assert(rf_kind.size()==2);
     command("fire"); assert(tested.empty());

@@ -15,7 +15,11 @@ HARNESS = r'''
 #include "iq_tx.h"
 #include "freertos/task.h"
 static unsigned calls, loaded, sent, cleanups, fail_at, fail_rate, fail_cleanup;
-static unsigned expected_id = 99;
+static unsigned expected_id = 99, selected_profile, selected_scale;
+bool godox_dsp_set_profile(unsigned profile, unsigned scale) {
+    if (profile > 3 || scale < 1 || scale > 384) return false;
+    selected_profile = profile; selected_scale = scale; return true;
+}
 static unsigned wifi, delays, keys[16], values[16], groups[16], commands[16], copies[16], gaps_us[16];
 static int32_t offset_seen, correction_seen;
 static uint8_t pending[97];
@@ -66,6 +70,9 @@ esp_err_t iq_tx_play_bounded_repeated(uint32_t window, unsigned reps, uint32_t g
 }
 void vTaskDelay(TickType_t ticks) { delays += ticks; }
 int main(void) {
+    assert(godox_tx_set_dsp(3, 384) == ESP_OK && selected_profile == 3 && selected_scale == 384);
+    assert(godox_tx_set_dsp(4, 48) == ESP_ERR_INVALID_ARG);
+    assert(godox_tx_set_dsp(0, 48) == ESP_OK);
     assert(godox_tx_configure(0, 99, 1, 7) == ESP_ERR_INVALID_ARG);
     assert(godox_tx_configure(33, 99, 1, 7) == ESP_ERR_INVALID_ARG);
     assert(godox_tx_configure(8, 100, 1, 7) == ESP_ERR_INVALID_ARG);

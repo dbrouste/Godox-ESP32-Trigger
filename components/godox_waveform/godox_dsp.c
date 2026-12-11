@@ -20,6 +20,9 @@ static int16_t *const fr_q15 = (int16_t *)0x3fca0000u; /* 800 int16 = 0x0640 */
 static int16_t *const fi_q15 = (int16_t *)0x3fca0680u; /* 800 int16 = 0x0640 */
 static int16_t *const sq_r   = (int16_t *)0x3fca1900u; /* 816 int16 = 0x0660 */
 static int16_t *const sq_i   = (int16_t *)0x3fca1f60u; /* 816 int16 = 0x0660 */
+/* Experimental profiles: bit 0 = scale, bit 1 = Gaussian. Default A
+ * preserves the legacy samples. Single caller, same as DSP scratch. */
+static unsigned dsp_profile, dsp_scale = 48;
 #if GODOX_DSP_FLASH_TABLES
 #include "dsp_tables_q15.h"
 #else
@@ -32,6 +35,16 @@ static bool dsp_tables_ready;
 #else
 static float fr[792], fi[792], sr[806], si[806];
 #endif
+bool godox_dsp_set_profile(unsigned profile, unsigned scale) {
+    if (profile > 3 || scale < 1 || scale > 384) return false;
+#if defined(ESP_PLATFORM) && CONFIG_IDF_TARGET_ESP32C3
+    dsp_profile = profile;
+    dsp_scale = scale;
+    return true;
+#else
+    return profile == 0;
+#endif
+}
 static bool generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
                      int32_t correction_hz, uint32_t words[GODOX_DSP_WORDS], uint32_t *window_us) {
     if (correction_hz < -250000 || correction_hz > 250000) return false;
@@ -50,8 +63,10 @@ static bool generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
             long s = lrintf(sinf(tauf * (float)i * (1.0f / 1024.0f)) * 32767.0f);
             sin_q15[i] = (int16_t)s;
         }
-        for (int j = 0; j < 17; j++)
-            pulse_q15[j] = (int16_t)lrintf((float)dsp_pulse[j] * 32768.0f);
+        for (int j = 0; j < 17; j++) {
+            long p = lrintf((float)dsp_pulse[j] * 32768.0f);
+            pulse_q15[j] = p == 32768 ? INT16_MIN : (int16_t)p;
+        }
         for (int j = 0; j < 15; j++)
             fir_q15[j] = (int16_t)lrintf((float)dsp_fir[j] * 32768.0f);
         for (int i = 0; i <= 480; i++)
@@ -64,8 +79,11 @@ static bool generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
         int32_t dev_q15 = 0;
         for (int j = 0; j < 17; j++) {
             int k = (int)n - j;
-            if (k >= 0 && (k & 7) == 0 && (size_t)(k >> 3) < bit_count)
-                dev_q15 += bits[k >> 3] ? -(int32_t)pulse_q15[j] : (int32_t)pulse_q15[j];
+            if (k >= 0 && (k & 7) == 0 && (size_t)(k >> 3) < bit_count) {
+                int32_t pulse = pulse_q15[j];
+                if ((dsp_profile & 2u) && j == 8) pulse = INT16_MAX;
+                dev_q15 += bits[k >> 3] ? -pulse : pulse;
+            }
         }
         /* 2^32 / (32768 * 12) == 32768 / 3 exact! */
         phase_u32 += (uint32_t)((dev_q15 * 32768) / 3);
@@ -134,8 +152,16 @@ static bool generate(const uint8_t *bits, size_t bit_count, int32_t offset_hz,
         mix_phase += mix_step;
         int32_t rot_r = r14 * mr - i14 * mi; /* Q29, max ~9.5e8 < INT32_MAX */
         int32_t rot_i = r14 * mi + i14 * mr;
-        long ri = (long)((((rot_r >> 7) * 3) + (1 << 21)) >> 22);
-        long rq = (long)((((rot_i >> 7) * 3) + (1 << 21)) >> 22);
+        long ri, rq;
+        if (dsp_profile & 1u) {
+            /* Q29 -> signed DAC codes. Round once, without the legacy
+             * 128x attenuation. Wide multiply prevents overflow. */
+            ri = (long)(((int64_t)rot_r * dsp_scale + (1LL << 28)) >> 29);
+            rq = (long)(((int64_t)rot_i * dsp_scale + (1LL << 28)) >> 29);
+        } else {
+            ri = (long)((((rot_r >> 7) * 3) + (1 << 21)) >> 22);
+            rq = (long)((((rot_i >> 7) * 3) + (1 << 21)) >> 22);
+        }
         if (ri < -512 || ri > 511 || rq < -512 || rq > 511)
             return false;
         words[n + guard] = ((uint32_t)ri & 1023u) | (((uint32_t)rq & 1023u) << 10);

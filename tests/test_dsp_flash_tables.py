@@ -16,6 +16,7 @@ class FlashTableTests(unittest.TestCase):
                 obj = tmp / (name + '.o')
                 subprocess.run(['gcc', '-O3', '-std=c11', '-Wall', '-Wextra', '-Werror',
                     '-DESP_PLATFORM', '-DGODOX_DSP_FLASH_TABLES=' + str(flash),
+                    '-Dgodox_dsp_set_profile=set_profile_' + name,
                     '-Dgodox_dsp_generate=generate_' + name,
                     '-Dgodox_dsp_generate_corrected=generate_corrected_' + name,
                     '-I' + str(tmp), '-I' + str(ROOT / 'components/godox_waveform/include'),
@@ -33,6 +34,8 @@ class FlashTableTests(unittest.TestCase):
 #include <sys/mman.h>
 #include "godox_protocol.h"
 #include "godox_dsp.h"
+bool set_profile_runtime(unsigned, unsigned);
+bool set_profile_flash(unsigned, unsigned);
 bool generate_runtime(const uint8_t *, size_t, int32_t, uint32_t *, uint32_t *);
 bool generate_flash(const uint8_t *, size_t, int32_t, uint32_t *, uint32_t *);
 bool generate_corrected_flash(const uint8_t *, size_t, int32_t, int32_t, uint32_t *, uint32_t *);
@@ -79,6 +82,33 @@ int main(void) {
     assert(generate_corrected_flash(bits, 81, 1000000, -250000, b, &wb));
     assert(generate_corrected_flash(bits, 81, 1000000, 250000, b, &wb));
     assert(!generate_corrected_flash(bits, 81, 1000000, 250001, b, &wb));
+    assert(!set_profile_flash(4, 48) && !set_profile_flash(1, 385));
+    for (unsigned profile = 0; profile < 4; ++profile) {
+        assert(set_profile_flash(profile, 384));
+        assert(set_profile_runtime(profile, 384));
+        int peak = 0;
+        for (unsigned ch = 1; ch <= 32; ++ch) {
+            uint32_t hz; unsigned wifi; int32_t offset;
+            assert(godox_channel_plan(ch, &hz, &wifi, &offset));
+            for (unsigned kind = 0; kind < 4; ++kind) {
+                uint8_t raw2[12], bits2[97];
+                unsigned n = kind == 3 ? 97 : 81;
+                godox_command_t cmd[] = {GODOX_PREPARE, GODOX_TEST, GODOX_UNPREPARE};
+                if (kind == 3) assert(godox_property_frame(0, 1, 0xbc, 70, raw2, bits2));
+                else assert(godox_short_frame(0, cmd[kind], raw2, bits2));
+                assert(generate_corrected_flash(bits2, n, offset, 0, a, &wa));
+                for (unsigned z = 0; z < GODOX_DSP_WORDS; ++z) {
+                    int i = abs((int)((a[z] & 1023) ^ 512) - 512);
+                    int q = abs((int)(((a[z] >> 10) & 1023) ^ 512) - 512);
+                    if (i > peak) peak = i;
+                    if (q > peak) peak = q;
+                }
+            }
+        }
+        if (profile & 1) assert(peak > 250 && peak < 512);
+        else assert(peak <= 5);
+        printf("profile %u peak %d\n", profile, peak);
+    }
     return munmap(scratch, 0x10000);
 }
 ''')

@@ -12,6 +12,16 @@ static size_t used;
 static bool overflow;
 static bool stable = true, previous = true;
 static uint32_t changed;
+static unsigned dsp_profile, dsp_scale = 48;
+static void dsp_status() {
+    Serial.printf("DSP %c scale=%u%s\n", 'A' + dsp_profile, dsp_scale,
+                  (dsp_profile & 1u) ? " (active)" : " (inactive)");
+}
+static void dsp_select(unsigned profile, unsigned scale) {
+    esp_err_t e = godox_tx_set_dsp(profile, scale);
+    if (e == ESP_OK) { dsp_profile = profile; dsp_scale = scale; dsp_status(); }
+    else Serial.println(esp_err_to_name(e));
+}
 static void result(esp_err_t e) { Serial.println(esp_err_to_name(e)); }
 static void scan(unsigned id, unsigned power) {
     Serial.println("Scan channels 1..32 / groups 1..5");
@@ -192,8 +202,8 @@ static void benchmark(bool single, int correction, unsigned shots) {
     bool cancelled = false;
     esp_err_t e = godox_tx_configure(1, 0, 1, 7);
     if (e != ESP_OK) { result(e); return; }
-    Serial.printf("BENCH CH01 ID OFF A: %u cases x %u shots; manually set MF12 1/128; no SYNC\n",
-                  total, shots);
+    Serial.printf("BENCH CH01 ID OFF group A: %u cases x %u shots; DSP=%c scale=%u; MF12 1/128; no SYNC\n",
+                  total, shots, char('A' + dsp_profile), dsp_scale);
     Serial.println("After each shot: BOOT once per observed flash, 2 s to answer; hold >=700 ms to stop.");
     // Ignore clicks before the first shot, but allow cancellation.
     if (!collect_feedback(800, ignored, false)) cancelled = true;
@@ -251,8 +261,8 @@ static void rf_start(bool prepare, unsigned count, unsigned period) {
     }
     rf_prepare = prepare; rf_count = count; rf_sent = 0; rf_period = period;
     rf_started = rf_due = millis(); rf_running = true;
-    Serial.printf("RF %s CH01 ID OFF freq=%lld Hz copies=1 count=%u period=%u ms; rf_stop or BOOT to stop\n",
-                  prepare ? "PREPARE" : "TEST", (long long)(2413000000LL + rf_correction), count, period);
+    Serial.printf("RF %s CH01 ID OFF freq=%lld Hz DSP=%c scale=%u copies=1 count=%u period=%u ms; s or BOOT to stop\n",
+                  prepare ? "PREPARE" : "TEST", (long long)(2413000000LL + rf_correction), char('A' + dsp_profile), dsp_scale, count, period);
 }
 static void rf_tick() {
     if (!rf_running) return;
@@ -268,24 +278,62 @@ static void rf_tick() {
     if (e != ESP_OK) { result(e); rf_finish("failed"); return; }
     if (++rf_sent == rf_count) rf_finish("complete");
 }
+/* Fixed-condition benchmark: one TEST per trial, no PREPARE or SYNC.
+ * Same nominal frequency as the RF lab; manually set MF12 to 1/128. */
+static void dsp_bench(unsigned shots) {
+    if (shots < 1 || shots > 100) { result(ESP_ERR_INVALID_ARG); return; }
+    BenchStats stats = {};
+    unsigned ignored = 0;
+    bool ok = collect_feedback(800, ignored, false);
+    Serial.printf("DSP BENCH %c scale=%u corr_hz=%ld CH01 ID OFF TEST x1; MF12 1/128; BOOT clicks; hold to abort\n",
+                  char('A' + dsp_profile), dsp_scale, (long)rf_correction);
+    for (unsigned i = 0; i < shots && ok; ++i) {
+        ++stats.attempted;
+        esp_err_t e = godox_tx_rf_frame(false, rf_correction);
+        Serial.printf("SHOT %u/%u: %s\n", i+1, shots, esp_err_to_name(e));
+        if (e != ESP_OK) { ++stats.tx_error; break; }
+        unsigned clicks = 0;
+        Serial.println("OBSERVE: BOOT once per flash (2 s)");
+        ok = collect_feedback(2000, clicks, true);
+        if (ok) stats.record(clicks);
+    }
+    Serial.println("DSP_BENCH_BEGIN");
+    Serial.println("profile,scale,correction_hz,planned,attempted,scored,missed,single,multiple,tx_error,unscored");
+    Serial.printf("%c,%u,%ld,%u,%u,%u,%u,%u,%u,%u,%u\n",
+                  char('A' + dsp_profile), dsp_scale, (long)rf_correction, shots,
+                  unsigned(stats.attempted), stats.scored(), unsigned(stats.missed),
+                  unsigned(stats.single), unsigned(stats.multiple), unsigned(stats.tx_error), stats.unscored());
+    Serial.println("DSP_BENCH_END");
+}
 static void command(const char *s) {
     unsigned ch, id, group, power, count, mode, gap, passes, reps, shots;
     int correction;
     char tail;
-    if (!strcmp(s, "rf_stop")) {
+    if (!strcmp(s, "rf_stop") || !strcmp(s, "s")) {
         if (rf_running) rf_finish("stopped");
         else Serial.println("RF idle");
         return;
     }
-    if (rf_running) { Serial.println("RF busy; use rf_stop"); return; }
-    if (sscanf(s, "rf_test %u %u %c", &count, &gap, &tail) == 2)
+    if (rf_running) { Serial.println("RF busy; use s"); return; }
+    if (strlen(s) == 1 && s[0] >= 'a' && s[0] <= 'd') dsp_select(unsigned(s[0] - 'a'), dsp_scale);
+    else if (!strcmp(s, "l")) dsp_status();
+    else if (sscanf(s, "l %u %c", &count, &tail) == 1) dsp_select(dsp_profile, count);
+    else if (!strcmp(s, "t")) rf_start(false, 50, 100);
+    else if (!strcmp(s, "p")) rf_start(true, 50, 100);
+    else if (sscanf(s, "t %u %u %c", &count, &gap, &tail) == 2) rf_start(false, count, gap);
+    else if (sscanf(s, "p %u %u %c", &count, &gap, &tail) == 2) rf_start(true, count, gap);
+    else if (!strcmp(s, "n")) dsp_bench(100);
+    else if (sscanf(s, "n %u %c", &count, &tail) == 1) dsp_bench(count);
+    else if (!strcmp(s, "f")) Serial.printf("RF freq=%lld Hz\n", (long long)(2413000000LL + rf_correction));
+    else if (sscanf(s, "rf_test %u %u %c", &count, &gap, &tail) == 2)
         rf_start(false, count, gap);
     else if (sscanf(s, "rf_prepare %u %u %c", &count, &gap, &tail) == 2)
         rf_start(true, count, gap);
-    else if (!strncmp(s, "rf_freq ", 8)) {
+    else if (!strncmp(s, "rf_freq ", 8) || !strncmp(s, "f ", 2)) {
         char *end;
-        double mhz = strtod(s + 8, &end);
-        if (end == s + 8 || *end || !(mhz >= 2412.75 && mhz <= 2413.25)) {
+        const char *arg = s + (s[0] == 'f' ? 2 : 8);
+        double mhz = strtod(arg, &end);
+        if (end == arg || *end || !(mhz >= 2412.75 && mhz <= 2413.25)) {
             result(ESP_ERR_INVALID_ARG); return;
         }
         double hz = (mhz - 2413.0) * 1000000.0;
@@ -320,7 +368,10 @@ static void command(const char *s) {
     else if (sscanf(s, "scan %u %u %c", &id, &power, &tail) == 2) scan(id, power);
     else if (sscanf(s, "config %u %u %u %u %c", &ch, &id, &group, &power, &tail) == 4)
         result(godox_tx_configure(ch, id, group, power));
-    else Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS | bench [CORR_KHZ [SHOTS]] | reps N [GAP_US] | rf_test COUNT PERIOD_MS | rf_prepare COUNT PERIOD_MS | rf_freq MHZ | rf_stop");
+    else {
+        Serial.println("a/b/c/d = DSP profiles | l [1..384] = scale/status | t/p [COUNT PERIOD_MS] | s = stop | f [MHz] | n [SHOTS] = fixed bench");
+        Serial.println("fire | sync | rapid COUNT | scan ID STOP | config CH ID GROUP STOP | diag [CH ID GROUP STOP] | fine [MODE GAP_MS PASSES] | probe CORR_KHZ MODE GAP_MS | bench [CORR_KHZ [SHOTS]] | reps N [GAP_US] | rf_test COUNT PERIOD_MS | rf_prepare COUNT PERIOD_MS | rf_freq MHZ | rf_stop");
+    }
 }
 void setup() {
     Serial.begin(115200);

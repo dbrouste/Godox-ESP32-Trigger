@@ -15,6 +15,10 @@ static unsigned test_repeats = 3, test_gap_us = 900;
  * DSP scratch uses the preceding bank area; output is the playback buffer. */
 static uint32_t *const waveform = (uint32_t *)0x3fcb0000u;
 
+esp_err_t godox_tx_set_dsp(unsigned profile, unsigned scale) {
+    if (active) return ESP_ERR_INVALID_STATE;
+    return godox_dsp_set_profile(profile, scale) ? ESP_OK : ESP_ERR_INVALID_ARG;
+}
 esp_err_t godox_tx_configure(unsigned ch, unsigned id, unsigned g, unsigned p) {
     if (ch < 1 || ch > 32 || id > 99 || g > 5 || p > 7)
         return ESP_ERR_INVALID_ARG;

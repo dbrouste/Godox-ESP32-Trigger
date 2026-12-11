@@ -10,7 +10,9 @@
 static void table(const char *name, const double *v, unsigned count, float scale) {
     printf("static const int16_t %s[%u] = {\n", name, count);
     for (unsigned i = 0; i < count; i++) {
-        printf("%ld%s", lrintf((float)v[i] * scale), i + 1 == count ? "" : ",");
+        long q = lrintf((float)v[i] * scale);
+        /* Explicit legacy wrap; corrected profiles override the centre. */
+        printf("%ld%s", q == 32768 ? -32768L : q, i + 1 == count ? "" : ",");
         if ((i + 1) % 12 == 0) puts("");
     }
     puts("\n};");

@@ -184,3 +184,42 @@ rf_stop
 - rf_stop ou BOOT arrête entre deux émissions ; les autres commandes sont
   refusées pendant le test. La console affiche le nombre envoyé et la durée.
 - Pas d'acquittement du flash ; utiliser le SDR pour vérifier les émissions.
+
+
+### RF lab: experimental DSP profiles
+
+The startup default remains the legacy profile A. Profiles are RAM-only and
+apply to all transmissions, including the existing bench, sync and fire.
+
+| Serial command | Action |
+| --- | --- |
+| `a` | Original DSP |
+| `b` | Corrected I/Q scale only |
+| `c` | Corrected Gaussian centre coefficient only |
+| `d` | Both corrections |
+| `l` | Show selected profile and scale |
+| `l 48` | Set nominal corrected I/Q amplitude (1..384; B/D only) |
+| `t` | 50 single TEST frames, one per 100 ms |
+| `p` | Same, PREPARE instead of TEST |
+| `t 100 100` | 100 single TEST frames, 100 ms spacing |
+| `s` | Stop RF frame train (BOOT also stops it) |
+| `f 2413.0` | RF lab nominal frequency in MHz, 2412.75..2413.25 |
+| `n 10` | Fixed one-TEST benchmark, 10 trials (1..100; `n` = 100) |
+
+RF lab commands use CH01/ID OFF, independent of normal TX settings.
+Set the MF12 manually to 1/128 for the benchmark. Press BOOT once per
+observed flash during the 2 s scoring window; hold to abort. The CSV summary
+records the DSP profile, scale, correction and all outcome counts.
+
+Start B/D at the conservative default scale 48 and increase gradually (96,
+192, 384) while checking for RX/TX overload. Set a common SDR gain and geometry
+for A/B/C/D, reset max-hold for each capture, and record the chosen scale.
+A/C retain the original scaling; the displayed scale is inactive for them.
+No changes to the PHY power/backoff, protocol or timing are made by the profiles.
+
+Offline FFT from the actual C3 generator (Linux/WSL, no RF):
+
+    python3 tools/compare_c3_dsp.py --scale 384
+
+Run from the repository root. The reported dBc values are relative to each
+profile's own simulated peak, not measured RF power.

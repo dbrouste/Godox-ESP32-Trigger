@@ -14,7 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Host RF and console tests
-        run: python -m unittest discover -s tests -p "test_tx_*.py"
+        run: |
+          python -m unittest discover -s tests -p "test_tx_*.py"
+          python -m unittest discover -s tests -p "test_dsp_flash_tables.py"
       - name: Build Arduino on ESP-IDF
         shell: bash
         run: |

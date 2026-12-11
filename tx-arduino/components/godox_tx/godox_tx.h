@@ -8,6 +8,7 @@ extern "C" {
 #endif
 /* Single caller, task context only. ID 0 means OFF; group 0 means ALL.
  * power_stop=0 is 1/1, 7 is 1/128. Configuration is RAM-only. */
+esp_err_t godox_tx_set_dsp(unsigned profile, unsigned scale);
 esp_err_t godox_tx_configure(unsigned channel, unsigned id, unsigned group, unsigned power_stop);
 /* mode 0: original sequence; 1: TEST only; 2: PREPARE then TEST.
  * gap_ms is the pause between PREPARE and TEST. */
